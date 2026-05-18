@@ -1,3 +1,5 @@
+'use client';
+
 export default function AdminIntegracoesPage() {
   return (
     <div className="admin-page">

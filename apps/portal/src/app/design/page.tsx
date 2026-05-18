@@ -9,8 +9,15 @@ export default function DesignPage() {
   const [payload, setPayload] = useState<DesignPortalDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    
     async function loadData() {
       try {
         const data = await getDesignDashboardFromPortal();
@@ -22,9 +29,9 @@ export default function DesignPage() {
       }
     }
     loadData();
-  }, []);
+  }, [mounted]);
 
-  if (loading) {
+  if (!mounted || loading) {
     return (
       <div className="page-loading-container">
         <div className="page-loading-spinner"></div>

@@ -10,8 +10,15 @@ export default function RedacaoPage() {
   const [kpis, setKpis] = useState<DashboardKpis | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    
     async function loadData() {
       try {
         const data = await getRedacaoDashboardFromPortal();
@@ -23,9 +30,9 @@ export default function RedacaoPage() {
       }
     }
     loadData();
-  }, []);
+  }, [mounted]);
 
-  if (loading) {
+  if (!mounted || loading) {
     return (
       <div className="page-loading-container">
         <div className="page-loading-spinner"></div>

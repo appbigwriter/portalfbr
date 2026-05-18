@@ -9,8 +9,15 @@ export default function VideoFlowPage() {
   const [payload, setPayload] = useState<VideoFlowPortalDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    
     async function loadData() {
       try {
         const data = await getVideoFlowDashboardFromPortal();
@@ -22,9 +29,9 @@ export default function VideoFlowPage() {
       }
     }
     loadData();
-  }, []);
+  }, [mounted]);
 
-  if (loading) {
+  if (!mounted || loading) {
     return (
       <div className="page-loading-container">
         <div className="page-loading-spinner"></div>
