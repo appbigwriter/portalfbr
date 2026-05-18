@@ -5,8 +5,27 @@ import { headers } from 'next/headers';
  * detectando automaticamente o host e a porta atual.
  */
 export async function getInternalApiUrl(path: string): Promise<string> {
-  const host = (await headers()).get('host') || 'localhost:3000';
-  const protocol = host.includes('localhost') ? 'http' : 'https';
+  let host: string;
+  let protocol: 'http' | 'https';
+
+  try {
+    // Try to get headers (server-side)
+    const headerHeaders = await headers();
+    host = headerHeaders.get('host') || 'localhost:3000';
+  } catch {
+    // If headers are not available (client-side), use window.location
+    if (typeof window !== 'undefined') {
+      host = window.location.host;
+      protocol = window.location.protocol.replace(':', '') as 'http' | 'https';
+    } else {
+      host = 'localhost:3000';
+      protocol = 'http';
+    }
+  }
+
+  if (!protocol) {
+    protocol = host.includes('localhost') ? 'http' : 'https';
+  }
   
   // Garante que o path comece com /
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
