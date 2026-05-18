@@ -646,3 +646,58 @@ input {
     margin-left: 0;
   }
 }
+
+/* Page loading states */
+.page-loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 1rem;
+  color: var(--fbr-muted, #94a3b8);
+}
+
+.page-loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(249, 115, 22, 0.1);
+  border-top-color: var(--fbr-brand, #f97316);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.page-error-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 1rem;
+  text-align: center;
+  padding: 2rem;
+}
+
+.page-error-container p {
+  color: var(--fbr-error, #ef4444);
+  font-size: 1.1rem;
+}
+
+.page-error-container button {
+  padding: 0.75rem 1.5rem;
+  background: var(--fbr-brand, #f97316);
+  color: var(--fbr-white, #f3f7fb);
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.page-error-container button:hover {
+  background: var(--fbr-brand-hover, #ea580c);
+}

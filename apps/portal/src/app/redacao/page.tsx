@@ -1,9 +1,47 @@
+'use client';
+
+import { useState, useEffect } from 'react';
 import { RedacaoShell } from './_components/RedacaoShell';
 import { getRedacaoDashboardFromPortal } from '@/lib/redacao/portal-api';
+import type { DashboardKpis } from '@/lib/redacao/types';
 import './redacao.css';
 
-export default async function RedacaoPage() {
-  const kpis = await getRedacaoDashboardFromPortal();
+export default function RedacaoPage() {
+  const [kpis, setKpis] = useState<DashboardKpis | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const data = await getRedacaoDashboardFromPortal();
+        setKpis(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao carregar dashboard');
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="page-loading-container">
+        <div className="page-loading-spinner"></div>
+        <p>Carregando dashboard...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="page-error-container">
+        <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Tentar novamente</button>
+      </div>
+    );
+  }
 
   return <RedacaoShell kpis={kpis} />;
 }
