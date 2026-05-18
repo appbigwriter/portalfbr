@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     }
 
     const serverEnv = getServerEnv();
-    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
+    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_SERVICE_ROLE_KEY || serverEnv.SUPABASE_ANON_KEY);
 
     const slug = generateSlug(body.nome.trim());
 
@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
+      console.error('Erro ao criar empresa:', error);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
@@ -73,7 +74,8 @@ export async function POST(request: Request) {
         created_at: company.criado_em
       }
     });
-  } catch {
+  } catch (error) {
+    console.error('Erro interno ao criar empresa:', error);
     return NextResponse.json({ error: 'Erro interno ao criar empresa.' }, { status: 500 });
   }
 }
@@ -89,7 +91,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const serverEnv = getServerEnv();
-    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
+    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_SERVICE_ROLE_KEY || serverEnv.SUPABASE_ANON_KEY);
 
     const slug = generateSlug(body.nome.trim());
 
@@ -105,6 +107,7 @@ export async function PUT(request: NextRequest) {
       .single();
 
     if (error) {
+      console.error('Erro ao atualizar empresa:', error);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
@@ -116,7 +119,8 @@ export async function PUT(request: NextRequest) {
         created_at: company.criado_em
       }
     });
-  } catch {
+  } catch (error) {
+    console.error('Erro interno ao atualizar empresa:', error);
     return NextResponse.json({ error: 'Erro interno ao atualizar empresa.' }, { status: 500 });
   }
 }
@@ -131,7 +135,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const serverEnv = getServerEnv();
-    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
+    const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_SERVICE_ROLE_KEY || serverEnv.SUPABASE_ANON_KEY);
 
     const { error } = await supabase
       .from('empresas')
@@ -139,11 +143,13 @@ export async function DELETE(request: NextRequest) {
       .eq('id', id);
 
     if (error) {
+      console.error('Erro ao excluir empresa:', error);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error) {
+    console.error('Erro interno ao excluir empresa:', error);
     return NextResponse.json({ error: 'Erro interno ao excluir empresa.' }, { status: 500 });
   }
 }
