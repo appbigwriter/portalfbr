@@ -30,17 +30,18 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
   const maxEtapa = Math.max(1, ...kpis.artigos_por_etapa.map((e) => e.count));
 
   return (
-    <main className="redacao-shell">
-      <section className="redacao-hero">
-        <span className="redacao-pulse" />
-        <h1>FBR-Redacao</h1>
-        <p className="redacao-hero-title">Newsroom Virtual</p>
-        <p className="redacao-hero-sub">
-          Coleta, producao editorial, revisao e publicacao automatizadas.
-        </p>
+    <main className="fbr-module-shell">
+      <section className="fbr-module-hero">
+        <div className="fbr-module-hero__copy">
+          <p>Newsroom Virtual</p>
+          <h1>FBR-Redacao</h1>
+          <span>
+            Coleta, producao editorial, revisao e publicacao automatizadas.
+          </span>
+        </div>
       </section>
 
-      <nav className="redacao-nav">
+      <nav className="redacao-nav-tabs">
         {navItems.map((item) => (
           <Link
             key={item.href}
@@ -53,36 +54,38 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
         ))}
       </nav>
 
-      <section className="redacao-kpis">
-        <article className="redacao-kpi-card">
+      <section className="fbr-kpi-grid">
+        <article className="fbr-kpi-card">
           <span>Total Artigos</span>
           <strong>{kpis.total_artigos}</strong>
         </article>
-        <article className="redacao-kpi-card">
+        <article className="fbr-kpi-card">
           <span>Publicados Hoje</span>
           <strong>{kpis.publicados_hoje}</strong>
         </article>
-        <article className="redacao-kpi-card">
+        <article className="fbr-kpi-card">
           <span>Em Producao</span>
           <strong>{kpis.em_producao}</strong>
         </article>
-        <article className="redacao-kpi-card">
+        <article className="fbr-kpi-card">
           <span>UGC Pendentes</span>
           <strong>{kpis.ugc_pendentes}</strong>
         </article>
-        <article className="redacao-kpi-card">
+        <article className="fbr-kpi-card">
           <span>Alertas Ativos</span>
           <strong>{kpis.alertas_ativos}</strong>
         </article>
-        <article className="redacao-kpi-card">
+        <article className="fbr-kpi-card">
           <span>Fontes Ativas</span>
           <strong>{kpis.fontes_ativas}</strong>
         </article>
       </section>
 
       {kpis.agentes.length > 0 && (
-        <section className="redacao-section">
-          <h2>Agentes</h2>
+        <section className="fbr-section">
+          <header className="fbr-section-header">
+            <h2>Agentes</h2>
+          </header>
           <div className="redacao-agentes-grid">
             {kpis.agentes.map((agente) => (
               <article key={agente.id ?? agente.nome} className="redacao-agente-card">
@@ -111,8 +114,10 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
       )}
 
       {kpis.artigos_por_etapa.length > 0 && (
-        <section className="redacao-section">
-          <h2>Pipeline</h2>
+        <section className="fbr-section">
+          <header className="fbr-section-header">
+            <h2>Pipeline</h2>
+          </header>
           <div className="redacao-pipeline">
             {kpis.artigos_por_etapa.map((etapa) => (
               <div key={etapa.etapa} className="redacao-pipeline-row">
@@ -131,8 +136,10 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
       )}
 
       {kpis.artigos_por_cidade.length > 0 && (
-        <section className="redacao-section">
-          <h2>Artigos por Cidade</h2>
+        <section className="fbr-section">
+          <header className="fbr-section-header">
+            <h2>Artigos por Cidade</h2>
+          </header>
           <ul className="redacao-list">
             {kpis.artigos_por_cidade.map((item) => (
               <li key={item.cidade}>
@@ -145,8 +152,10 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
       )}
 
       {kpis.artigos_por_tipo.length > 0 && (
-        <section className="redacao-section">
-          <h2>Artigos por Tipo</h2>
+        <section className="fbr-section">
+          <header className="fbr-section-header">
+            <h2>Artigos por Tipo</h2>
+          </header>
           <ul className="redacao-list redacao-list--badges">
             {kpis.artigos_por_tipo.map((item) => (
               <li key={item.tipo}>
@@ -159,8 +168,10 @@ export function RedacaoShell({ kpis }: { kpis: DashboardKpis }) {
       )}
 
       {kpis.alertas_por_nivel.length > 0 && (
-        <section className="redacao-section">
-          <h2>Alertas por Nivel</h2>
+        <section className="fbr-section">
+          <header className="fbr-section-header">
+            <h2>Alertas por Nivel</h2>
+          </header>
           <div className="redacao-alertas-nivel">
             {kpis.alertas_por_nivel.map((item) => (
               <span key={item.nivel} className={`redacao-badge ${nivelBadge[item.nivel] ?? ''}`}>

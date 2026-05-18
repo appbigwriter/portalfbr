@@ -238,20 +238,20 @@ export function ClickWorkspace({
   }
 
   return (
-    <main className="click-shell fbr-shared-theme">
-      <nav className="click-breadcrumb">
+    <main className="fbr-module-shell">
+      <nav className="fbr-module-breadcrumb">
         <Link href="/">Portal</Link>
         <span>/</span>
         <span>Click</span>
       </nav>
 
-      <section className="click-hero click-hero--compact">
-        <div className="click-hero__copy">
+      <section className="fbr-module-hero" aria-label="Hero">
+        <div className="fbr-module-hero__copy">
           <p>FBR-Click</p>
           <h1>Operacao comercial clara, do SQL ao handoff</h1>
           <span>O trabalho comeca por duas entradas: SQL do FBR-Leads ou deal manual. Depois o time atua no pipeline, registra mensagens, tarefas, documentos e fecha o handoff para FBR-Sales.</span>
         </div>
-        <div className="click-hero__actions">
+        <div className="fbr-module-hero__actions">
           <button onClick={() => setModalOpen(true)} type="button">
             Criar deal manual
           </button>
@@ -288,9 +288,9 @@ export function ClickWorkspace({
         </article>
       </section>
 
-      <section className="click-kpis" aria-label="KPIs Click">
+      <section className="fbr-kpi-grid" aria-label="KPIs Click">
         {initialKpis.map((kpi) => (
-          <article key={kpi.id}>
+          <article className="fbr-kpi-card" key={kpi.id}>
             <span>{kpi.name}</span>
             <strong>{kpi.name.includes('Receita') ? formatCurrency(totalValue) : kpi.value}</strong>
             <small>{kpi.trend > 0 ? '+' : ''}{kpi.trend}%</small>

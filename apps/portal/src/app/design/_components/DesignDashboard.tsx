@@ -86,21 +86,21 @@ export function DesignDashboard({
   }, [initialFormats]);
 
   return (
-    <main className={styles.designShell}>
-      <nav className="module-breadcrumb">
+    <main className="fbr-module-shell">
+      <nav className="fbr-module-breadcrumb">
         <Link href="/">Portal</Link> / <span>Design</span>
       </nav>
 
-      <section className={styles.hero}>
-        <div>
-          <p className={styles.eyebrow}>FBR-Design</p>
+      <section className="fbr-module-hero">
+        <div className="fbr-module-hero__copy">
+          <p>FBR-Design</p>
           <h1>Graphic design as infrastructure</h1>
           <span>
             Brand kits, asset cascade, auto-review and export pipelines aligned to Sales, Social and MKT handoffs.
           </span>
         </div>
 
-        <div className={styles.heroActions}>
+        <div className="fbr-module-hero__actions">
           <AgentPicker
             agents={availableAgents}
             companyId="empresa-1"
@@ -119,7 +119,7 @@ export function DesignDashboard({
         </div>
       </section>
 
-      <section className={styles.kpiGrid} aria-label="KPIs Design">
+      <section className="fbr-kpi-grid" aria-label="KPIs Design">
         <KpiCard label="Clientes ativos" value={String(initialKpis.clientes_ativos)} detail="contas com brand kit ativo" />
         <KpiCard label="Brand kits" value={String(initialKpis.brand_kits_ativos)} detail="fonte de verdade para Social" />
         <KpiCard label="Jobs ativos" value={String(initialKpis.jobs_ativos)} detail="fila em briefing/composicao/review" />
@@ -129,8 +129,8 @@ export function DesignDashboard({
         <KpiCard label="Templates" value={String(initialKpis.templates_ativos)} detail="reuso para Social/Docs/Ads" />
       </section>
 
-      <section className={styles.section}>
-        <header className={styles.sectionHeader}>
+      <section className="fbr-section">
+        <header className="fbr-section-header">
           <div>
             <p className={styles.eyebrow}>DS-V03</p>
             <h2>Catalogo de formatos</h2>
@@ -480,7 +480,7 @@ export function DesignDashboard({
 
 function KpiCard({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <article className={styles.kpiCard}>
+    <article className="fbr-kpi-card">
       <span>{label}</span>
       <strong>{value}</strong>
       <small>{detail}</small>

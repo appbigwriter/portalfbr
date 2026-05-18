@@ -88,26 +88,23 @@ export function VideoFlowDashboard({
   ];
 
   return (
-    <main className="videoflow-shell">
+    <main className="fbr-module-shell videoflow-shell">
       <style jsx>{`
         .videoflow-shell {
-          --ink: #0c0b09;
-          --ink2: #38352f;
-          --ink3: #78746c;
-          --ink4: #b0ab9f;
-          --paper: #f4f0e8;
-          --paper2: #eae6dc;
-          --paper3: #dedad0;
+          --ink: #fdfcf8;
+          --ink2: #dedad0;
+          --ink3: #b0ab9f;
+          --ink4: #78746c;
+          --paper: #0c0b09;
+          --paper2: #38352f;
+          --paper3: rgba(255,255,255,0.1);
           --paper4: #d0ccc0;
-          --white: #fdfcf8;
+          --white: rgba(255,255,255,0.03);
           --accent: #1840e8;
           --teal: #0b7a5c;
           --coral: #d04010;
           --amber: #a85c08;
           --red: #c01818;
-          background: var(--paper);
-          color: var(--ink);
-          min-height: 100vh;
           font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
@@ -505,32 +502,36 @@ export function VideoFlowDashboard({
         }
       `}</style>
 
-      <nav className="vf-header">
+      <nav className="fbr-module-breadcrumb">
         <Link href="/">Portal</Link>
-        <span style={{ color: 'var(--ink3)' }}>/</span>
+        <span>/</span>
         <span>VideoFlow</span>
       </nav>
 
-      <section className="hero">
-        <p>FBR·VideoFlow — Módulo de Produção Autoral de Vídeo</p>
-        <h1>Direção de Arte em Escalas</h1>
-        <p>6 agentes autônomos, DA Vector, Banco de Conceitos</p>
-        <div className="hero-stats">
-          <div className="hs-item">
-            <span className="hs-value">{initialKpis.agentes_ativos}</span>
-            <span className="hs-label">Agentes</span>
-          </div>
-          <div className="hs-item">
-            <span className="hs-value">{initialTemplates?.length || 0}</span>
-            <span className="hs-label">Presets</span>
-          </div>
-          <div className="hs-item">
-            <span className="hs-value">{initialKpis.custo_medio_minuto}</span>
-            <span className="hs-label">Custo/min</span>
-          </div>
-          <div className="hs-item">
-            <span className="hs-value">{initialKpis.conceitos_aprovados}</span>
-            <span className="hs-label">Conceitos</span>
+      <section className="fbr-module-hero">
+        <div className="fbr-module-hero__copy">
+          <p>FBR·VideoFlow — Módulo de Produção Autoral de Vídeo</p>
+          <h1>Direção de Arte em Escalas</h1>
+          <span>6 agentes autônomos, DA Vector, Banco de Conceitos</span>
+        </div>
+        <div className="fbr-module-hero__actions">
+          <div className="hero-stats">
+            <div className="hs-item">
+              <span className="hs-value">{initialKpis.agentes_ativos}</span>
+              <span className="hs-label">Agentes</span>
+            </div>
+            <div className="hs-item">
+              <span className="hs-value">{initialTemplates?.length || 0}</span>
+              <span className="hs-label">Presets</span>
+            </div>
+            <div className="hs-item">
+              <span className="hs-value">{initialKpis.custo_medio_minuto}</span>
+              <span className="hs-label">Custo/min</span>
+            </div>
+            <div className="hs-item">
+              <span className="hs-value">{initialKpis.conceitos_aprovados}</span>
+              <span className="hs-label">Conceitos</span>
+            </div>
           </div>
         </div>
       </section>
@@ -550,23 +551,23 @@ export function VideoFlowDashboard({
       <div className="page-content">
         {activePage === 'visao' && (
           <>
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <div className="kpi-value">{initialKpis.producoes_ativas}</div>
-                <div className="kpi-label">Produções Ativas</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-value">{initialKpis.producoes_concluidas}</div>
-                <div className="kpi-label">Concluídas</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-value">{formatCurrency(initialKpis.custo_total_mes)}</div>
-                <div className="kpi-label">Custo Mês</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-value">{formatCurrency(initialKpis.custo_medio_minuto)}</div>
-                <div className="kpi-label">Custo/Min</div>
-              </div>
+            <div className="fbr-kpi-grid">
+              <article className="fbr-kpi-card">
+                <span>Produções Ativas</span>
+                <strong>{initialKpis.producoes_ativas}</strong>
+              </article>
+              <article className="fbr-kpi-card">
+                <span>Concluídas</span>
+                <strong>{initialKpis.producoes_concluidas}</strong>
+              </article>
+              <article className="fbr-kpi-card">
+                <span>Custo Mês</span>
+                <strong>{formatCurrency(initialKpis.custo_total_mes)}</strong>
+              </article>
+              <article className="fbr-kpi-card">
+                <span>Custo/Min</span>
+                <strong>{formatCurrency(initialKpis.custo_medio_minuto)}</strong>
+              </article>
             </div>
 
             <h2 className="section-title">Produções</h2>
@@ -817,15 +818,15 @@ export function VideoFlowDashboard({
         {activePage === 'custos' && (
           <>
             <h2 className="section-title">Estimativa de Custos</h2>
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <div className="kpi-value">{formatCurrency(initialKpis.custo_total_mes)}</div>
-                <div className="kpi-label">Custo Total Mês</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-value">{formatCurrency(initialKpis.custo_medio_minuto)}</div>
-                <div className="kpi-label">Por Minuto</div>
-              </div>
+            <div className="fbr-kpi-grid">
+              <article className="fbr-kpi-card">
+                <span>Custo Total Mês</span>
+                <strong>{formatCurrency(initialKpis.custo_total_mes)}</strong>
+              </article>
+              <article className="fbr-kpi-card">
+                <span>Por Minuto</span>
+                <strong>{formatCurrency(initialKpis.custo_medio_minuto)}</strong>
+              </article>
             </div>
             <p style={{ color: 'var(--ink3)', fontSize: '0.9rem' }}>
               Custo alvo: ~$0.04/minuto com prompt caching (-90%)

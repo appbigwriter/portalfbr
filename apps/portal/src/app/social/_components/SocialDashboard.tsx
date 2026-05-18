@@ -89,15 +89,15 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
     : null;
 
   return (
-    <main className="social-shell fbr-shared-theme fbr-accent-social">
-      <nav className="social-breadcrumb">
+    <main className="fbr-module-shell">
+      <nav className="fbr-module-breadcrumb">
         <Link href="/">Portal</Link>
         <span>/</span>
         <span>Social</span>
       </nav>
 
-      <section className="social-hero">
-        <div className="social-hero__copy">
+      <section className="fbr-module-hero">
+        <div className="fbr-module-hero__copy">
           <p>FBR-Social</p>
           <h1>Visual production governada por formatos reais, QA e pacote ZIP.</h1>
           <span>
@@ -110,17 +110,19 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
             <span>BrandSync via webhook</span>
           </div>
         </div>
-        <AgentPicker
-          agents={visibleArvaAgents}
-          companyId="empresa-1"
-          linkedAgents={linkedAgents}
-          moduleId="social"
-          moduleTags={socialAgentTags}
-          onSelect={({ agent }) => setLinkedAgents((current) => (current.some((item) => item.id === agent.id) ? current : [...current, agent]))}
-        />
+        <div className="fbr-module-hero__actions">
+          <AgentPicker
+            agents={visibleArvaAgents}
+            companyId="empresa-1"
+            linkedAgents={linkedAgents}
+            moduleId="social"
+            moduleTags={socialAgentTags}
+            onSelect={({ agent }) => setLinkedAgents((current) => (current.some((item) => item.id === agent.id) ? current : [...current, agent]))}
+          />
+        </div>
       </section>
 
-      <section aria-label="KPIs Social" className="social-kpis">
+      <section aria-label="KPIs Social" className="fbr-kpi-grid">
         <KpiCard label="Jobs hoje" value={String(initialDashboard.kpis.jobs_hoje)} detail="Briefings recebidos e roteados." />
         <KpiCard label="Artes geradas" value={String(initialDashboard.kpis.artes_geradas)} detail="Inclui render ready e em warning." />
         <KpiCard label="Aprovadas" value={String(initialDashboard.kpis.aprovadas)} detail="Checks completos e dentro do brand kit." />
@@ -129,8 +131,8 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
         <KpiCard label="Formatos suportados" value={String(initialDashboard.kpis.formatos_suportados)} detail="Catalogo completo por rede." />
       </section>
 
-      <section className="social-section">
-        <header className="social-section__header">
+      <section className="fbr-section">
+        <header className="fbr-section-header">
           <div>
             <p>Catalogo</p>
             <h2>Grid de redes e formatos com safe zone exata</h2>
@@ -171,8 +173,8 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
         </div>
       </section>
 
-      <section className="social-section">
-        <header className="social-section__header">
+      <section className="fbr-section">
+        <header className="fbr-section-header">
           <div>
             <p>Pipeline</p>
             <h2>8 passos da producao ate o storage</h2>
@@ -192,9 +194,9 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
         </div>
       </section>
 
-      <section className="social-section social-layout">
+      <section className="fbr-section social-layout">
         <div className="social-layout__main">
-          <header className="social-section__header">
+          <header className="fbr-section-header">
             <div>
               <p>Job Builder</p>
               <h2>Briefings prontos para variar por rede e formato</h2>
@@ -384,7 +386,7 @@ export function SocialDashboard({ initialDashboard }: { initialDashboard: Social
         </div>
 
         <aside className="social-layout__side">
-          <header className="social-section__header">
+          <header className="fbr-section-header">
             <div>
               <p>Agentes</p>
               <h2>Slots e feed operacional</h2>
@@ -474,7 +476,7 @@ function JobBuilderPanel({
 
 function KpiCard({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <article className="social-kpi-card">
+    <article className="fbr-kpi-card">
       <span>{label}</span>
       <strong>{value}</strong>
       <small>{detail}</small>
