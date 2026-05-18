@@ -26,7 +26,8 @@ export default function VideoFlowPage() {
 
   if (loading) {
     return (
-      <div className="loading-container">
+      <div className="page-loading-container">
+        <div className="page-loading-spinner"></div>
         <p>Carregando dashboard...</p>
       </div>
     );
@@ -34,8 +35,9 @@ export default function VideoFlowPage() {
 
   if (error) {
     return (
-      <div className="error-container">
+      <div className="page-error-container">
         <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Tentar novamente</button>
       </div>
     );
   }
