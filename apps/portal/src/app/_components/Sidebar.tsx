@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSession } from '@fbr/auth/client';
 
 interface Company {
@@ -10,11 +10,6 @@ interface Company {
   nome: string;
   logo?: string;
 }
-
-const MOCK_COMPANIES: Company[] = [
-  { id: '11111111-1111-4111-8111-111111111111', nome: 'Empresa Alpha' },
-  { id: '22222222-2222-4222-8222-222222222222', nome: 'Empresa Beta' },
-];
 
 const MODULES = [
   { id: 'mkt', label: 'Marketing', href: '/mkt', icon: (
@@ -52,7 +47,60 @@ export function Sidebar() {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isCompanyOpen, setIsCompanyOpen] = useState(false);
-  const [selectedCompany, setSelectedCompany] = useState<Company>(MOCK_COMPANIES[0]!);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [isLoadingCompanies, setIsLoadingCompanies] = useState(false);
+  const [showCreateCompany, setShowCreateCompany] = useState(false);
+  const [newCompanyName, setNewCompanyName] = useState('');
+  const [companyError, setCompanyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadCompanies() {
+      setIsLoadingCompanies(true);
+      setCompanyError(null);
+      try {
+        const response = await fetch('/api/companies');
+        if (!response.ok) {
+          throw new Error('Falha ao carregar empresas');
+        }
+        const data = await response.json() as { companies: Company[] };
+        setCompanies(data.companies);
+        if (data.companies.length > 0 && !selectedCompany) {
+          setSelectedCompany(data.companies[0]);
+        }
+      } catch (error) {
+        setCompanyError(error instanceof Error ? error.message : 'Erro ao carregar empresas');
+      } finally {
+        setIsLoadingCompanies(false);
+      }
+    }
+    loadCompanies();
+  }, []);
+
+  async function handleCreateCompany() {
+    if (!newCompanyName.trim()) {
+      setCompanyError('Nome da empresa é obrigatório');
+      return;
+    }
+    setCompanyError(null);
+    try {
+      const response = await fetch('/api/companies', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nome: newCompanyName }),
+      });
+      if (!response.ok) {
+        throw new Error('Falha ao criar empresa');
+      }
+      const data = await response.json() as { company: Company };
+      setCompanies([...companies, data.company]);
+      setSelectedCompany(data.company);
+      setNewCompanyName('');
+      setShowCreateCompany(false);
+    } catch (error) {
+      setCompanyError(error instanceof Error ? error.message : 'Erro ao criar empresa');
+    }
+  }
 
   const isActive = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -110,7 +158,7 @@ export function Sidebar() {
             </div>
             {!isCollapsed && (
               <>
-                <span className="sidebar__company-name">{selectedCompany.nome}</span>
+                <span className="sidebar__company-name">{selectedCompany?.nome || 'Selecione uma empresa'}</span>
                 <span className="sidebar__company-arrow">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ width: 10, height: 10 }}><path d="m6 9 6 6 6-6"/></svg>
                 </span>
@@ -119,18 +167,73 @@ export function Sidebar() {
           </button>
           {!isCollapsed && isCompanyOpen && (
             <div className="sidebar__company-dropdown">
-              {MOCK_COMPANIES.map((company) => (
-                <button
-                  key={company.id}
-                  className={`sidebar__company-option ${company.id === selectedCompany.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedCompany(company);
-                    setIsCompanyOpen(false);
-                  }}
-                >
-                  {company.nome}
-                </button>
-              ))}
+              {isLoadingCompanies ? (
+                <div className="sidebar__company-loading">Carregando empresas...</div>
+              ) : companies.length === 0 ? (
+                <div className="sidebar__company-empty">
+                  <p>Nenhuma empresa encontrada</p>
+                  <button
+                    className="sidebar__company-create-btn"
+                    onClick={() => setShowCreateCompany(true)}
+                  >
+                    Criar empresa
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {companies.map((company) => (
+                    <button
+                      key={company.id}
+                      className={`sidebar__company-option ${company.id === selectedCompany?.id ? 'active' : ''}`}
+                      onClick={() => {
+                        setSelectedCompany(company);
+                        setIsCompanyOpen(false);
+                      }}
+                    >
+                      {company.nome}
+                    </button>
+                  ))}
+                  <button
+                    className="sidebar__company-create-btn"
+                    onClick={() => setShowCreateCompany(true)}
+                  >
+                    + Criar nova empresa
+                  </button>
+                </>
+              )}
+              {showCreateCompany && (
+                <div className="sidebar__company-create-form">
+                  <input
+                    type="text"
+                    placeholder="Nome da empresa"
+                    value={newCompanyName}
+                    onChange={(e) => setNewCompanyName(e.target.value)}
+                    className="sidebar__company-input"
+                    autoFocus
+                  />
+                  {companyError && <p className="sidebar__company-error">{companyError}</p>}
+                  <div className="sidebar__company-actions">
+                    <button
+                      type="button"
+                      className="sidebar__company-cancel"
+                      onClick={() => {
+                        setShowCreateCompany(false);
+                        setNewCompanyName('');
+                        setCompanyError(null);
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="sidebar__company-submit"
+                      onClick={handleCreateCompany}
+                    >
+                      Criar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
