@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { getInternalApiUrl } from '../api-utils';
 import type { SocialDashboardSnapshot } from './types';
 
@@ -16,20 +15,17 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 async function buildProxyHeaders() {
-  const incoming = await headers();
   const forwarded = new Headers();
-
-  ['x-user-id', 'x-user-role', 'x-company-id', 'x-workspace-id', 'x-empresa-id', 'x-module-source'].forEach((key) => {
-    const value = incoming.get(key);
-    if (value) forwarded.set(key, value);
-  });
-
+  // For client-side requests, we don't have access to headers
+  // So we'll use default headers or pass minimal ones
+  forwarded.set('content-type', 'application/json');
+  
   return forwarded;
 }
 
 export async function getSocialDashboardFromPortal(): Promise<SocialDashboardSnapshot> {
   const url = await getInternalApiUrl('/api/proxy/social/dashboard');
-  const response = await fetch(url, { headers: await buildProxyHeaders() });
+  const response = await fetch(url, { headers: buildProxyHeaders() });
   const body = readJson<{ dashboard: SocialDashboardSnapshot }>(response);
   return body.then(data => data.dashboard);
 }

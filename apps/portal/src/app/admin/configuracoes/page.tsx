@@ -1,3 +1,5 @@
+'use client';
+
 export default function AdminConfiguracoesPage() {
   return (
     <div className="admin-page">

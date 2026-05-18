@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { getInternalApiUrl } from '../api-utils';
 import type { DesignModuleSnapshot, DesignWebhookPreview } from './types';
 import type { ArvaAgent } from '@fbr/arva-integration';
@@ -17,14 +16,11 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 async function buildProxyHeaders() {
-  const incoming = await headers();
   const forwarded = new Headers();
-
-  ['x-user-id', 'x-company-id', 'x-workspace-id', 'x-empresa-id', 'x-module-source'].forEach((key) => {
-    const value = incoming.get(key);
-    if (value) forwarded.set(key, value);
-  });
-
+  // For client-side requests, we don't have access to headers
+  // So we'll use default headers or pass minimal ones
+  forwarded.set('content-type', 'application/json');
+  
   return forwarded;
 }
 
@@ -36,6 +32,6 @@ export interface DesignPortalDashboardPayload {
 
 export async function getDesignDashboardFromPortal(): Promise<DesignPortalDashboardPayload> {
   const url = await getInternalApiUrl('/api/proxy/design/dashboard');
-  const response = await fetch(url, { headers: await buildProxyHeaders() });
+  const response = await fetch(url, { headers: buildProxyHeaders() });
   return readJson<DesignPortalDashboardPayload>(response);
 }
