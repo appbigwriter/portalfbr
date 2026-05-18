@@ -451,6 +451,62 @@ export function Sidebar() {
         .sidebar__company-option:hover { background: rgba(249, 115, 22, 0.1); color: #f97316; }
         .sidebar__company-option.active { color: #f97316; font-weight: 700; }
 
+        .sidebar__company-loading,
+        .sidebar__company-empty { padding: 12px 16px; color: #94a3b8; font-size: 13px; text-align: center; }
+        .sidebar__company-empty p { margin: 0 0 8px; }
+        .sidebar__company-create-btn {
+          width: 100%;
+          padding: 8px 16px;
+          background: rgba(249, 115, 22, 0.1);
+          border: 1px solid rgba(249, 115, 22, 0.3);
+          color: #f97316;
+          border-radius: 8px;
+          cursor: pointer;
+          font-size: 13px;
+          font-weight: 600;
+          transition: all 0.2s;
+        }
+        .sidebar__company-create-btn:hover { background: rgba(249, 115, 22, 0.2); }
+        .sidebar__company-create-form {
+          padding: 12px 16px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          background: rgba(0, 0, 0, 0.2);
+        }
+        .sidebar__company-input {
+          width: 100%;
+          padding: 8px 12px;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 8px;
+          color: #fff;
+          font-size: 13px;
+          margin-bottom: 8px;
+        }
+        .sidebar__company-input:focus { outline: none; border-color: #f97316; }
+        .sidebar__company-error { color: #f87171; font-size: 12px; margin: 0 0 8px; }
+        .sidebar__company-actions { display: flex; gap: 8px; }
+        .sidebar__company-cancel,
+        .sidebar__company-submit {
+          flex: 1;
+          padding: 8px;
+          border-radius: 8px;
+          cursor: pointer;
+          font-size: 12px;
+          font-weight: 600;
+        }
+        .sidebar__company-cancel {
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          color: #94a3b8;
+        }
+        .sidebar__company-cancel:hover { background: rgba(255, 255, 255, 0.1); }
+        .sidebar__company-submit {
+          background: #f97316;
+          border: none;
+          color: #fff;
+        }
+        .sidebar__company-submit:hover { background: #ea580c; }
+
         .sidebar__nav { flex: 1; overflow-y: auto; padding: 16px 12px; scrollbar-width: none; }
         .sidebar__menu { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 
