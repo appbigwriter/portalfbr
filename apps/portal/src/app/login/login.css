@@ -62,16 +62,23 @@
   opacity: 0.68;
 }
 
-.login-forgot-link {
-  display: block;
-  text-align: center;
+.login-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
   margin-top: 0.75rem;
+}
+
+.login-forgot-link,
+.login-signup-link {
+  text-align: center;
   color: #78dcca;
   font-size: 0.875rem;
   text-decoration: none;
 }
 
-.login-forgot-link:hover {
+.login-forgot-link:hover,
+.login-signup-link:hover {
   text-decoration: underline;
 }
 

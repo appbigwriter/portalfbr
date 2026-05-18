@@ -71,9 +71,14 @@ export function LoginForm() {
         {isSubmitting ? 'Entrando...' : 'Entrar'}
       </button>
 
-      <Link href="/esqueci-senha" className="login-forgot-link">
-        Esqueci minha senha
-      </Link>
+      <div className="login-links">
+        <Link href="/esqueci-senha" className="login-forgot-link">
+          Esqueci minha senha
+        </Link>
+        <Link href="/cadastro" className="login-signup-link">
+          Criar conta
+        </Link>
+      </div>
     </form>
   );
 }
