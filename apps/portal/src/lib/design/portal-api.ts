@@ -3,6 +3,19 @@ import { getInternalApiUrl } from '../api-utils';
 import type { DesignModuleSnapshot, DesignWebhookPreview } from './types';
 import type { ArvaAgent } from '@fbr/arva-integration';
 
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    throw new Error(`Proxy request failed: ${response.status}`);
+  }
+
+  const contentType = response.headers.get('content-type');
+  if (!contentType?.includes('application/json')) {
+    throw new Error(`Expected JSON response, got ${contentType}`);
+  }
+
+  return await response.json() as T;
+}
+
 async function buildProxyHeaders() {
   const incoming = await headers();
   const forwarded = new Headers();
@@ -24,9 +37,5 @@ export interface DesignPortalDashboardPayload {
 export async function getDesignDashboardFromPortal(): Promise<DesignPortalDashboardPayload> {
   const url = await getInternalApiUrl('/api/proxy/design/dashboard');
   const response = await fetch(url, { headers: await buildProxyHeaders() });
-  if (!response.ok) {
-    throw new Error(`Failed to load design dashboard: ${response.status}`);
-  }
-
-  return await response.json() as DesignPortalDashboardPayload;
+  return readJson<DesignPortalDashboardPayload>(response);
 }

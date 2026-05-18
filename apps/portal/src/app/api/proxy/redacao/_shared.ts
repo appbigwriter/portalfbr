@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export function contextFromHeaders(headers: Headers) {
   const userId = headers.get('x-user-id') ?? '33333333-3333-4333-8333-333333333333';
-  const companyId = headers.get('x-company-id') ?? headers.get('x-workspace-id') ?? '11111111-1111-4111-8111-111111111111';
+  const companyId = headers.get('x-company-id') ?? headers.get('x-workspace-id') ?? headers.get('x-empresa-id') ?? '11111111-1111-4111-8111-111111111111';
   const moduleSource = headers.get('x-module-source') ?? 'fbr-portal';
 
   return { userId, companyId, moduleSource };

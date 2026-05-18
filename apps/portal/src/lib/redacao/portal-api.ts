@@ -7,6 +7,11 @@ async function readJson<T>(response: Response): Promise<T> {
     throw new Error(`Proxy request failed: ${response.status}`);
   }
 
+  const contentType = response.headers.get('content-type');
+  if (!contentType?.includes('application/json')) {
+    throw new Error(`Expected JSON response, got ${contentType}`);
+  }
+
   return await response.json() as T;
 }
 
