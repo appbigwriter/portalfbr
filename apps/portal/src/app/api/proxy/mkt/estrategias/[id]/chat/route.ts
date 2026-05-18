@@ -117,8 +117,8 @@ export async function POST(
     const systemPrompt = buildMktChatSystemPrompt(chatContext);
     await enqueueStrategyRefinementFromChat(id, context, chatContext, message.trim());
 
-    const apiKey = process.env.ZAI_API_KEY || process.env.OPENAI_API_KEY || '';
-    const baseURL = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    const apiKey = process.env.OPENROUTER_API_KEY || '';
+    const baseURL = process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1';
 
     if (!apiKey.trim()) {
       const fallbackText = buildMktChatFallbackResponse({
@@ -143,7 +143,7 @@ export async function POST(
     const openai = createOpenAI({ apiKey, baseURL });
 
     const result = streamText({
-      model: openai(process.env.LLM_MODEL || 'gpt-4o'),
+      model: openai(process.env.OPENROUTER_MODEL || 'openai/gpt-4o'),
       messages: [
         { role: 'system' as const, content: systemPrompt },
         ...contextWindow.map((item) => ({ role: item.role, content: item.conteudo })),

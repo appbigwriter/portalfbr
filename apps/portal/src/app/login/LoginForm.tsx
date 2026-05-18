@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -69,6 +70,10 @@ export function LoginForm() {
       <button type="submit" disabled={isSubmitting}>
         {isSubmitting ? 'Entrando...' : 'Entrar'}
       </button>
+
+      <Link href="/esqueci-senha" className="login-forgot-link">
+        Esqueci minha senha
+      </Link>
     </form>
   );
 }

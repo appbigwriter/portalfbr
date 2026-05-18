@@ -15,8 +15,10 @@ export function isStaticAsset(pathname: string): boolean {
   );
 }
 
+const PUBLIC_ROUTES = ['/login', '/esqueci-senha', '/reset-password'];
+
 export function isProtectedRoute(pathname: string): boolean {
-  return pathname !== '/login' && !isAuthRoute(pathname) && !isStaticAsset(pathname);
+  return !PUBLIC_ROUTES.includes(pathname) && !isAuthRoute(pathname) && !isStaticAsset(pathname);
 }
 
 export function getCallbackUrl(request: NextRequest): string {

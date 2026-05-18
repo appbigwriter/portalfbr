@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const agentsData = getAgentsByEmpresa(context);
+    const agentsData = await getAgentsByEmpresa(context);
     return withSecurityHeaders(Response.json({ agents: agentsData }));
   } catch (error) {
     return jsonError(error);
