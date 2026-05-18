@@ -2,21 +2,37 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getServerEnv } from '@/lib/env.server';
 
+function generateSlug(nome: string): string {
+  return nome
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export async function GET(request: Request) {
   try {
     const serverEnv = getServerEnv();
     const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
 
     const { data: companies, error } = await supabase
-      .from('companies')
-      .select('id, nome, logo, created_at')
-      .order('created_at', { ascending: false });
+      .from('empresas')
+      .select('id, nome, logo_url, criado_em')
+      .order('criado_em', { ascending: false });
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ companies: companies || [] });
+    const formattedCompanies = (companies || []).map(company => ({
+      id: company.id,
+      nome: company.nome,
+      logo: company.logo_url,
+      created_at: company.criado_em
+    }));
+
+    return NextResponse.json({ companies: formattedCompanies });
   } catch {
     return NextResponse.json({ error: 'Erro interno ao buscar empresas.' }, { status: 500 });
   }
@@ -33,17 +49,30 @@ export async function POST(request: Request) {
     const serverEnv = getServerEnv();
     const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
 
+    const slug = generateSlug(body.nome.trim());
+
     const { data: company, error } = await supabase
-      .from('companies')
-      .insert({ nome: body.nome.trim() })
-      .select()
+      .from('empresas')
+      .insert({ 
+        nome: body.nome.trim(),
+        slug,
+        ativo: true
+      })
+      .select('id, nome, logo_url, criado_em')
       .single();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ company });
+    return NextResponse.json({ 
+      company: {
+        id: company.id,
+        nome: company.nome,
+        logo: company.logo_url,
+        created_at: company.criado_em
+      }
+    });
   } catch {
     return NextResponse.json({ error: 'Erro interno ao criar empresa.' }, { status: 500 });
   }
@@ -51,7 +80,8 @@ export async function POST(request: Request) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const { id } = await request.json();
+    const url = new URL(request.url);
+    const id = url.searchParams.get('id');
     const body = await request.json();
     
     if (!id || !body.nome || typeof body.nome !== 'string' || body.nome.trim().length === 0) {
@@ -61,18 +91,31 @@ export async function PUT(request: NextRequest) {
     const serverEnv = getServerEnv();
     const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
 
+    const slug = generateSlug(body.nome.trim());
+
     const { data: company, error } = await supabase
-      .from('companies')
-      .update({ nome: body.nome.trim() })
+      .from('empresas')
+      .update({ 
+        nome: body.nome.trim(),
+        slug,
+        atualizado_em: new Date().toISOString()
+      })
       .eq('id', id)
-      .select()
+      .select('id, nome, logo_url, criado_em')
       .single();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ company });
+    return NextResponse.json({ 
+      company: {
+        id: company.id,
+        nome: company.nome,
+        logo: company.logo_url,
+        created_at: company.criado_em
+      }
+    });
   } catch {
     return NextResponse.json({ error: 'Erro interno ao atualizar empresa.' }, { status: 500 });
   }
@@ -91,7 +134,7 @@ export async function DELETE(request: NextRequest) {
     const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
 
     const { error } = await supabase
-      .from('companies')
+      .from('empresas')
       .delete()
       .eq('id', id);
 
