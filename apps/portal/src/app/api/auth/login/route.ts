@@ -84,11 +84,9 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error) {
-    if (shouldLogAuthDebug()) {
-      console.warn('[auth/login] Unexpected sign-in failure', {
-        message: error instanceof Error ? error.message : 'unknown error',
-      });
-    }
+    console.error('[auth/login] Unexpected sign-in failure', {
+      message: error instanceof Error ? error.message : 'unknown error',
+    });
 
     return NextResponse.json({ error: genericError }, { status: 401 });
   }
