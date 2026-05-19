@@ -16,7 +16,7 @@ import {
   listLeadMagnetsByEstrategia,
   listRoadmapByEstrategia,
   listVersoes,
-} from '@/lib/mkt/store';
+} from '@/lib/mkt/store-db';
 import {
   buildStrategyExportedEvent,
   emitStrategyExportedEvent,

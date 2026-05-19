@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     );
 
     const clickPayload = await clickResponse.json();
+    console.log("CLICK ROUTE ERROR PAYLOAD:", JSON.stringify(clickPayload, null, 2));
     return Response.json(
       {
         deal_id: clickPayload.deal?.id,

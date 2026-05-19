@@ -1,5 +1,5 @@
 import { getSession } from '@fbr/auth';
-import { contextFromHeaders, type MktRequestContext } from './store';
+import { contextFromHeaders, type MktRequestContext } from './store-db';
 
 export async function getMktPageContext(
   moduleSource = 'mkt',

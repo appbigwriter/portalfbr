@@ -10,5 +10,7 @@ export function jsonError(error: unknown) {
     return Response.json({ code: 'VALIDATION_ERROR', issues: error.issues }, { status: 400 });
   }
 
-  return Response.json({ code: 'CLICK_PROXY_ERROR', message: 'Unexpected Click proxy error.' }, { status: 500 });
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  const errorStack = error instanceof Error ? error.stack : undefined;
+  return Response.json({ code: 'CLICK_PROXY_ERROR', message: errorMessage, stack: errorStack }, { status: 500 });
 }

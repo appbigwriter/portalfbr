@@ -131,7 +131,7 @@ vi.mock('@/lib/mkt/workers/calendario', () => ({
   processCalendario: vi.fn(),
 }));
 
-vi.mock('@/lib/mkt/store', () => ({
+vi.mock('@/lib/mkt/store-db', () => ({
   getEstrategia: async () => ({
     id: estrategiaId,
     user_id: userId,

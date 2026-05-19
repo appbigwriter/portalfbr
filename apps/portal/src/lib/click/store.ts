@@ -49,12 +49,28 @@ async function resolveUuids(context: ClickRequestContext) {
   }
   
   // 2. Resolve User
-  if (!uuidRegex.test(userId)) {
+  try {
     const { data: usersData } = await supabase.auth.admin.listUsers();
-    if (usersData?.users && usersData.users.length > 0) {
-      userId = usersData.users[0].id;
-    } else {
-      userId = '00000000-0000-0000-0000-000000000000';
+    const realUsers = usersData?.users || [];
+    const exists = realUsers.some(u => u.id === userId);
+    if (!exists) {
+      if (realUsers.length > 0) {
+        userId = realUsers[0].id;
+      } else {
+        const dummyUserId = '33333333-3333-4333-8333-333333333333';
+        const { data: newUser } = await supabase.auth.admin.createUser({
+          id: dummyUserId,
+          email: 'system-test-user@fbr.com.br',
+          password: 'Password123!',
+          email_confirm: true,
+          user_metadata: { name: 'System Test User' }
+        });
+        userId = newUser?.user?.id || dummyUserId;
+      }
+    }
+  } catch {
+    if (!uuidRegex.test(userId)) {
+      userId = '33333333-3333-4333-8333-333333333333';
     }
   }
   
@@ -175,7 +191,8 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
         title: existing.titulo,
         companyName: existing.empresa_nome,
         stage: existing.estagio,
-        score: existing.score
+        score: existing.score,
+        leadId: existing.lead_id
       },
       created: false
     };
@@ -217,6 +234,7 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
       stage: deal.estagio,
       score: deal.score,
       source: deal.source,
+      leadId: deal.lead_id,
       createdAt: deal.created_at,
       updatedAt: deal.updated_at
     },

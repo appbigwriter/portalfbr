@@ -1,5 +1,5 @@
 import { contextOrResponse, jsonError } from '../../../_shared';
-import { listCopyByEstrategia, listLeadMagnetsByEstrategia } from '@/lib/mkt/store';
+import { listCopyByEstrategia, listLeadMagnetsByEstrategia } from '@/lib/mkt/store-db';
 import { withSecurityHeaders } from '@/lib/mkt/security';
 
 export async function GET(

@@ -1,5 +1,5 @@
 import { contextOrResponse, jsonError } from '../../../_shared';
-import { getEstrategia } from '@/lib/mkt/store';
+import { getEstrategia } from '@/lib/mkt/store-db';
 import { convertToProcessingJob, getJobsByEstrategia } from '@/lib/mkt/queue';
 import { chooseLatestSseEvent, createSseStream, deriveSseEventFromJobs, getLastSseEvent } from '@/lib/mkt/sse';
 import { withSecurityHeaders } from '@/lib/mkt/security';

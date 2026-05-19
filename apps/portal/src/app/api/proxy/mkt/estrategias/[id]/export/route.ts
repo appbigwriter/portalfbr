@@ -1,5 +1,5 @@
 import { contextOrResponse, jsonError } from '../../../_shared';
-import { saveExport, listExportsByEstrategia, getEstrategia, listVersoes } from '@/lib/mkt/store';
+import { saveExport, listExportsByEstrategia, getEstrategia, listVersoes } from '@/lib/mkt/store-db';
 import { enqueueJob } from '@/lib/mkt/queue';
 import { withSecurityHeaders, checkPersistentRateLimit, rateLimitHeaders, rateLimitResponse, MKT_RATE_LIMITS } from '@/lib/mkt/security';
 import { createSignedDownload, buildExportPath } from '@/lib/mkt/storage';

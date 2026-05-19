@@ -1,4 +1,4 @@
-import { createCampaign, listCampaigns, parseCampaignsQuery } from '@/lib/mkt/store';
+import { createCampaign, listCampaigns, parseCampaignsQuery } from '@/lib/mkt/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {

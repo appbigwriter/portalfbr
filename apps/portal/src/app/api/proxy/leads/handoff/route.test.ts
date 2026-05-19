@@ -29,9 +29,9 @@ function clickRequest(path: string) {
 }
 
 describe('Leads handoff proxy route', () => {
-  beforeEach(() => {
-    resetLeadsStoreForTests();
-    resetClickStoreForTests();
+  beforeEach(async () => {
+    await resetLeadsStoreForTests();
+    await resetClickStoreForTests();
   });
 
   it('sends a complete lead.qualified handoff to Click and preserves the payload in audit', async () => {
@@ -40,6 +40,7 @@ describe('Leads handoff proxy route', () => {
 
     const response = await POST(leadsRequest({ lead_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02' }));
     const body = await response.json();
+    console.log("LEADS HANDOFF ROUTE ERROR BODY:", JSON.stringify(body, null, 2));
 
     expect(response.status).toBe(201);
     expect(body.deal_id).toEqual(expect.any(String));

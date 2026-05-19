@@ -1,5 +1,5 @@
 import { ZodError } from 'zod';
-import { MktValidationError } from '@/lib/mkt/store';
+import { MktValidationError } from '@/lib/mkt/store-db';
 import { withSecurityHeaders } from '@/lib/mkt/security';
 import { getMktRequestContext } from '@/lib/mkt/context';
 

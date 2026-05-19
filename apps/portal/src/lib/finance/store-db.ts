@@ -18,7 +18,7 @@ export interface FinanceRequestContext {
   moduleSource: string;
 }
 
-export class FinanceDbValidationError extends Error {
+export class FinanceValidationError extends Error {
   constructor(
     message: string,
     readonly status: 400 | 404 | 409 | 422,
@@ -56,7 +56,7 @@ export function contextFromHeaders(headers: Headers, fallbackModuleSource = 'fin
   return { userId, companyId, moduleSource };
 }
 
-export async function listReceivablesDb(context: FinanceRequestContext, query: Partial<ReceivablesQuery> = {}) {
+export async function listReceivables(context: FinanceRequestContext, query: Partial<ReceivablesQuery> = {}) {
   const supabase = createSupabaseServerClient();
 
   let q = supabase.from('finance_receivables').select('*', { count: 'exact' }).eq('company_id', context.companyId);
@@ -99,7 +99,7 @@ export async function listReceivablesDb(context: FinanceRequestContext, query: P
   };
 }
 
-export async function createReceivableDb(context: FinanceRequestContext, data: unknown): Promise<Receivable> {
+export async function createReceivable(context: FinanceRequestContext, data: unknown): Promise<Receivable> {
   const supabase = createSupabaseServerClient();
   const input = data as Record<string, unknown>;
 
@@ -123,7 +123,7 @@ export async function createReceivableDb(context: FinanceRequestContext, data: u
   return receivable as Receivable;
 }
 
-export async function reconcileReceivableDb(context: FinanceRequestContext, id: string, data: unknown): Promise<Receivable> {
+export async function reconcileReceivable(context: FinanceRequestContext, id: string, data: unknown): Promise<Receivable> {
   const supabase = createSupabaseServerClient();
   const input = data as Record<string, unknown>;
   const amountReceived = input.amount_received as number;
@@ -131,11 +131,11 @@ export async function reconcileReceivableDb(context: FinanceRequestContext, id: 
   const { data: existing } = await supabase.from('finance_receivables').select('*').eq('id', id).eq('company_id', context.companyId).single();
 
   if (!existing) {
-    throw new FinanceDbValidationError('Receivable not found.', 404);
+    throw new FinanceValidationError('Receivable not found.', 404);
   }
 
   if (existing.status === 'recebido' || existing.status === 'divergente') {
-    throw new FinanceDbValidationError('Already reconciled', 409);
+    throw new FinanceValidationError('Already reconciled', 409);
   }
 
   const status: FinanceStatus = Math.abs(existing.amount - amountReceived) / existing.amount <= 0.05 ? 'recebido' : 'divergente';
@@ -150,7 +150,7 @@ export async function reconcileReceivableDb(context: FinanceRequestContext, id: 
   return updated as Receivable;
 }
 
-export async function getDashboardKpisDb(context: FinanceRequestContext): Promise<DashboardKpis> {
+export async function getDashboardKpis(context: FinanceRequestContext): Promise<DashboardKpis> {
   const supabase = createSupabaseServerClient();
 
   const { data: receivables } = await supabase.from('finance_receivables').select('*').eq('company_id', context.companyId);
@@ -262,11 +262,11 @@ export async function approvePayableDb(context: FinanceRequestContext, id: strin
   const { data: existing } = await supabase.from('finance_payables').select('*').eq('id', id).eq('company_id', context.companyId).single();
 
   if (!existing) {
-    throw new FinanceDbValidationError('Payable not found.', 404);
+    throw new FinanceValidationError('Payable not found.', 404);
   }
 
   if (existing.status === 'aprovado' || existing.status === 'pago') {
-    throw new FinanceDbValidationError('Already approved.', 409);
+    throw new FinanceValidationError('Already approved.', 409);
   }
 
   if (decisao === 'rejeitar') {
@@ -350,7 +350,7 @@ export async function getReconciliationJobDb(context: FinanceRequestContext, job
   const { data, error } = await supabase.from('finance_reconciliation_jobs').select('*').eq('id', jobId).eq('company_id', context.companyId).single();
 
   if (error || !data) {
-    throw new FinanceDbValidationError('Reconciliation job not found.', 404);
+    throw new FinanceValidationError('Reconciliation job not found.', 404);
   }
 
   return data as ReconciliationJob;

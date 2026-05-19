@@ -1,5 +1,5 @@
 import { contextOrResponse, jsonError } from '../../../_shared';
-import { approveDiagnostico, updateEstrategiaStatus } from '@/lib/mkt/store';
+import { approveDiagnostico, updateEstrategiaStatus } from '@/lib/mkt/store-db';
 import { enqueueJob } from '@/lib/mkt/queue';
 import { withSecurityHeaders } from '@/lib/mkt/security';
 

@@ -222,7 +222,7 @@ vi.mock('@/lib/mkt/queue', () => ({
   })),
 }));
 
-vi.mock('@/lib/mkt/store', () => {
+vi.mock('@/lib/mkt/store-db', () => {
   class MktValidationError extends Error {
     constructor(
       message: string,
@@ -295,7 +295,7 @@ import {
   listRoadmapByEstrategia,
   listVersoes,
   saveMktChatContextCache,
-} from '@/lib/mkt/store';
+} from '@/lib/mkt/store-db';
 
 function request(init: RequestInit = {}) {
   return new Request(`http://localhost/api/proxy/mkt/estrategias/${mockState.estrategiaId}/chat`, {

@@ -1,5 +1,5 @@
 import { contextOrResponse, jsonError } from '../../../_shared';
-import { listCalendarByEstrategia } from '@/lib/mkt/store';
+import { listCalendarByEstrategia } from '@/lib/mkt/store-db';
 import { withSecurityHeaders } from '@/lib/mkt/security';
 
 export async function GET(

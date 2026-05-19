@@ -1,4 +1,4 @@
-import { createEstrategia, listEstrategias, parseEstrategiasQuery } from '@/lib/mkt/store';
+import { createEstrategia, listEstrategias, parseEstrategiasQuery } from '@/lib/mkt/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 import { checkPersistentRateLimit, rateLimitHeaders, rateLimitResponse, withSecurityHeaders, MKT_RATE_LIMITS } from '@/lib/mkt/security';
 import { enqueueJob } from '@/lib/mkt/queue';

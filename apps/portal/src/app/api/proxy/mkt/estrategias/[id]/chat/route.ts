@@ -27,7 +27,7 @@ import {
   saveMktChatContextCache,
   saveChatMessage,
   type MktRequestContext,
-} from '@/lib/mkt/store';
+} from '@/lib/mkt/store-db';
 
 type StreamingTextResult = {
   textStream?: AsyncIterable<string>;

@@ -32,7 +32,7 @@ vi.mock('@/lib/mkt/context', () => ({
   getMktRequestContext: mockState.getMktRequestContext,
 }));
 
-vi.mock('@/lib/mkt/store', () => {
+vi.mock('@/lib/mkt/store-db', () => {
   class MktValidationError extends Error {
     constructor(
       message: string,

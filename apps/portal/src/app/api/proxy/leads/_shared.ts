@@ -17,7 +17,9 @@ export function jsonError(error: unknown) {
     return Response.json({ code: 'NOT_FOUND', message: error.message }, { status: 404 });
   }
 
-  return Response.json({ code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' }, { status: 500 });
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  const errorStack = error instanceof Error ? error.stack : undefined;
+  return Response.json({ code: 'INTERNAL_ERROR', message: errorMessage, stack: errorStack }, { status: 500 });
 }
 
 export async function contextOrResponse(request: Request) {
