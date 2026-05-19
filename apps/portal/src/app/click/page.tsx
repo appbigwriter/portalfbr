@@ -7,7 +7,7 @@ export default async function ClickPage() {
   const context = await getClickPageContext();
   const [deals, agents, history, kpis] = await Promise.all([
     listDeals(context),
-    listAgents(context),
+    listAgents(),
     listAudit(context),
     getKpis(context),
   ]);

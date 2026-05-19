@@ -313,6 +313,15 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Evidência de teste: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/click/click-routes.test.ts` passou com 7 testes.
 - Parcial: Click ainda precisa de revisão completa de agentes, message hub, documentos/archive e matriz final de conformidade antes de concluir o módulo.
 
+### Evidencia complementar registrada em 2026-05-19
+
+- `MKT -> Click`: o runtime Click agora trata `strategy.exported` de forma persistente e idempotente; quando a estrategia exportada ainda nao possui anchor no CRM, cria um deal auditavel com o UUID da estrategia e registra um unico `cross_module_event` com `strategyId`.
+- Bridge MKT obrigatoria revalidada antes da alteracao Click: entrega direta/worker/contrato continua sem `skipped`, chat contextual mantem diagnostico + estrategia + copy/captacao + calendario + roadmap, e runtime de fila/status segue verde no recorte.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/click/store.test.ts src/lib/mkt/export.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/lib/mkt/security.test.ts src/app/api/proxy/mkt/estrategias/[id]/status/route.test.ts` passou com 56 testes.
+- Lint focado: `npx.cmd eslint` passou nos arquivos Click alterados.
+- Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho fora deste recorte em Sidebar, Sales test nullability, Redis env typing, Social store/tests e workers MKT/Redacao; os erros Click tocados nesta execucao foram removidos.
+- Lint amplo atual: `npm.cmd --workspace @fbr/portal run lint` segue vermelho fora deste recorte com 118 erros repo-wide, principalmente unused vars e `any` explicito em Admin, Click UI, Finance, Leads, MKT legado/workers, RBAC, Redacao, Sales, Social e workers.
+
 ---
 
 ## 4. FBR-Sales

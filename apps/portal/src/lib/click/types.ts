@@ -10,6 +10,13 @@ export type ClickAgentSlot = (typeof clickAgentSlots)[number];
 export type ClickUserRole = 'admin' | 'operator';
 export type ClickActorType = 'human' | 'agent' | 'system';
 
+export interface ClickRequestContext {
+  userId: string;
+  workspaceId: string;
+  role: ClickUserRole;
+  moduleSource: string;
+}
+
 export interface ClickWorkspace {
   id: string;
   name: string;

@@ -3,7 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { clickAgents } from './fixtures';
 import { createDealSchema, leadQualifiedEventSchema, messageSchema, normalizeLeadQualified, strategyExportedEventSchema, taskSchema } from './schemas';
-import type { ClickRequestContext, ClickDeal, ClickDealHistory, ClickMessage, ClickTask, ClickAgent, ClickKpi, ClickUserRole } from './types';
+import type { ClickRequestContext } from './types';
+
+export type { ClickRequestContext } from './types';
 
 export function contextFromHeaders(headers: Headers, fallbackModuleSource = 'click'): ClickRequestContext | Response {
   const userId = headers.get('x-user-id');
@@ -24,19 +26,24 @@ function getServiceSupabase() {
   return createClient(supabaseUrl, supabaseKey);
 }
 
+const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string) {
+  return uuidRegex.test(value);
+}
 
 async function resolveUuids(context: ClickRequestContext) {
   const supabase = getServiceSupabase();
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  
+
   let userId = context.userId;
   let workspaceId = context.workspaceId;
   
   // 1. Resolve Company
   if (!uuidRegex.test(workspaceId)) {
     const { data: companies } = await supabase.from('empresas').select('id').limit(1);
-    if (companies && companies.length > 0) {
-      workspaceId = companies[0].id;
+    const company = companies?.[0];
+    if (company) {
+      workspaceId = company.id;
     } else {
       const dummyId = '11111111-1111-4111-8111-111111111111';
       await supabase.from('empresas').insert({
@@ -55,7 +62,7 @@ async function resolveUuids(context: ClickRequestContext) {
     const exists = realUsers.some(u => u.id === userId);
     if (!exists) {
       if (realUsers.length > 0) {
-        userId = realUsers[0].id;
+        userId = realUsers[0]?.id ?? userId;
       } else {
         const dummyUserId = '33333333-3333-4333-8333-333333333333';
         const { data: newUser } = await supabase.auth.admin.createUser({
@@ -98,6 +105,7 @@ export async function listDeals(context: ClickRequestContext) {
     score: row.score,
     source: row.source,
     leadId: row.lead_id,
+    priority: 'media' as const,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }));
@@ -124,6 +132,7 @@ export async function getDeal(context: ClickRequestContext, dealId: string) {
     score: data.score,
     source: data.source,
     leadId: data.lead_id,
+    priority: 'media' as const,
     createdAt: data.created_at,
     updatedAt: data.updated_at
   };
@@ -163,6 +172,7 @@ export async function createManualDeal(context: ClickRequestContext, input: unkn
     stage: deal.estagio,
     score: deal.score,
     source: deal.source,
+    priority: payload.priority,
     createdAt: deal.created_at,
     updatedAt: deal.updated_at
   };
@@ -193,7 +203,8 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
         stage: existing.estagio,
         score: existing.score,
         leadId: existing.lead_id,
-        source: existing.source
+        source: existing.source,
+        priority: 'media' as const
       },
       created: false
     };
@@ -241,6 +252,7 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
       score: deal.score,
       source: deal.source,
       leadId: deal.lead_id,
+      priority: normalized.priority,
       createdAt: deal.created_at,
       updatedAt: deal.updated_at
     },
@@ -278,6 +290,7 @@ export async function moveDealStage(context: ClickRequestContext, dealId: string
     companyName: updated.empresa_nome,
     stage: updated.estagio,
     score: updated.score,
+    priority: 'media' as const,
     createdAt: updated.created_at,
     updatedAt: updated.updated_at
   };
@@ -293,7 +306,7 @@ export async function listMessages(context: ClickRequestContext, dealId: string)
     workspaceId: context.workspaceId,
     dealId: row.deal_id,
     authorId: row.sender_id,
-    actorType: 'human',
+    actorType: 'human' as const,
     body: row.conteudo,
     createdAt: row.created_at
   }));
@@ -319,7 +332,7 @@ export async function createMessage(context: ClickRequestContext, dealId: string
     workspaceId: context.workspaceId,
     dealId: message.deal_id,
     authorId: message.sender_id,
-    actorType: 'human',
+    actorType: 'human' as const,
     body: message.conteudo,
     createdAt: message.created_at
   };
@@ -335,7 +348,7 @@ export async function listTasks(context: ClickRequestContext, dealId: string) {
     workspaceId: context.workspaceId,
     dealId: row.deal_id,
     title: row.titulo,
-    status: row.status === 'concluida' ? 'done' : 'open'
+    status: row.status === 'concluida' ? ('done' as const) : ('open' as const)
   }));
 }
 
@@ -360,7 +373,7 @@ export async function upsertTask(context: ClickRequestContext, dealId: string, i
     workspaceId: context.workspaceId,
     dealId: task.deal_id,
     title: task.titulo,
-    status: task.status === 'concluida' ? 'done' : 'open'
+    status: task.status === 'concluida' ? ('done' as const) : ('open' as const)
   };
 }
 
@@ -391,10 +404,56 @@ export async function listAudit(context: ClickRequestContext, dealId?: string | 
 }
 
 export async function recordStrategyExportedEvent(context: ClickRequestContext, input: unknown) {
+  const supabase = getServiceSupabase();
   const payload = strategyExportedEventSchema.parse(input);
-  await appendHistory(context, payload.data.estrategia_id, 'cross_module_event', 'strategy.exported recebido do FBR-MKT.', {
+  const { userId, workspaceId } = await resolveUuids(context);
+  const strategyId = payload.data.estrategia_id;
+
+  if (!isUuid(strategyId)) {
+    throw new Error('strategy.exported data.estrategia_id must be a UUID for Click audit persistence.');
+  }
+
+  const { data: existingEvent, error: existingEventError } = await supabase
+    .from('deal_events')
+    .select('id')
+    .eq('deal_id', strategyId)
+    .eq('tipo', 'cross_module_event')
+    .contains('metadata', { event: payload.event, strategyId })
+    .maybeSingle();
+
+  if (existingEventError) throw new Error(existingEventError.message);
+  if (existingEvent) return payload;
+
+  const { data: existingDeal, error: existingDealError } = await supabase
+    .from('deals')
+    .select('id')
+    .eq('id', strategyId)
+    .eq('empresa_id', workspaceId)
+    .maybeSingle();
+
+  if (existingDealError) throw new Error(existingDealError.message);
+
+  if (!existingDeal) {
+    const { error: dealError } = await supabase.from('deals').insert({
+      id: strategyId,
+      empresa_id: workspaceId,
+      user_id: userId,
+      titulo: `Estrategia MKT - ${payload.data.nome}`,
+      empresa_nome: payload.data.nome,
+      contato_nome: '',
+      contato_email: '',
+      estagio: 'contato_inicial',
+      score: payload.data.score_viabilidade,
+      source: 'manual',
+    });
+
+    if (dealError) throw new Error(dealError.message);
+  }
+
+  await appendHistory({ ...context, userId, workspaceId }, strategyId, 'cross_module_event', 'strategy.exported recebido do FBR-MKT.', {
     moduleSource: context.moduleSource,
     event: payload.event,
+    strategyId,
     nome: payload.data.nome,
     nicho: payload.data.nicho,
     documentoOriginal: payload.data.documento_original,
@@ -419,13 +478,13 @@ export async function getKpis(context: ClickRequestContext) {
   ];
 }
 
-export function listAgents(context: ClickRequestContext) {
+export function listAgents() {
   return clickAgents;
 }
 
 export async function triggerAgent(context: ClickRequestContext, dealId: string, agentId: string) {
   const deal = await getDeal(context, dealId);
-  const agent = listAgents(context).find((item) => item.id === agentId || item.slot === agentId);
+  const agent = listAgents().find((item) => item.id === agentId || item.slot === agentId);
 
   if (!deal) {
     return { status: 404 as const, body: { code: 'DEAL_NOT_FOUND', message: 'Deal not found.' } };
@@ -478,8 +537,8 @@ async function appendHistory(
 ) {
   const supabase = getServiceSupabase();
   const { userId } = await resolveUuids(context);
-  
-  await supabase.from('deal_events').insert({
+
+  const { error } = await supabase.from('deal_events').insert({
     deal_id: dealId,
     actor_type: 'human',
     actor_id: userId,
@@ -487,6 +546,8 @@ async function appendHistory(
     descricao: description,
     metadata: metadata || {}
   });
+
+  if (error) throw new Error(error.message);
 }
 
 export async function resetClickStoreForTests() {
@@ -531,5 +592,3 @@ export async function buildDealClosedEvent(context: ClickRequestContext, dealId:
     }
   };
 }
-
-
