@@ -90,17 +90,19 @@ async function resolveUuids(context: SalesRequestContext) {
   }
   
   // 2. Resolve User
-  if (!uuidRegex.test(userId)) {
-    try {
-      const { data: usersData } = await supabase.auth.admin.listUsers();
-      if (usersData && usersData.users && usersData.users[0]) {
-        userId = usersData.users[0].id;
-      } else {
-        userId = USER_SYSTEM;
-      }
-    } catch {
+  try {
+    const { data: usersData } = await supabase.auth.admin.listUsers();
+    const realUsers = usersData?.users || [];
+    const exists = realUsers.some(u => u.id === userId);
+    if (exists) {
+      // Keep it
+    } else if (realUsers[0]) {
+      userId = realUsers[0].id;
+    } else {
       userId = USER_SYSTEM;
     }
+  } catch {
+    userId = USER_SYSTEM;
   }
   
   return { userId, companyId };

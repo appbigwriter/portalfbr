@@ -35,8 +35,12 @@ describe('Sales receitas proxy routes', () => {
     const endpoint = 'http://localhost/api/proxy/finance/recebimentos/sales-intake';
     process.env.SALES_FINANCE_INTAKE_URL = endpoint;
 
+    const originalFetch = globalThis.fetch;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('supabase.co')) {
+        return originalFetch(input, init);
+      }
       if (url !== endpoint) {
         throw new Error(`Unexpected Finance endpoint: ${url}`);
       }
@@ -50,9 +54,11 @@ describe('Sales receitas proxy routes', () => {
       return financeIntake.POST(new Request(url, requestInit));
     });
 
+    const partnerName = 'Parceiro Finance Bridge ' + Math.random().toString(36).substring(2, 7);
+
     const partnerResponse = await parceiros.POST(request('/api/proxy/sales/parceiros', {
       body: JSON.stringify({
-        nome: 'Parceiro Finance Bridge',
+        nome: partnerName,
         tipo: 'patrocinio_direto',
         contato_email: 'finance-bridge@example.com',
       }),
@@ -86,15 +92,20 @@ describe('Sales receitas proxy routes', () => {
 
     expect(delivered.status).toBe(200);
     expect(duplicate.status).toBe(200);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy).toHaveBeenCalledWith(
-      endpoint,
-      expect.objectContaining({
-        method: 'POST',
-        body: expect.stringContaining('"event":"payment.received"'),
-        headers: expect.objectContaining({ 'x-module-source': 'fbr-sales' }),
-      }),
-    );
+
+    const intakeCalls = fetchSpy.mock.calls.filter(call => {
+      const url = call[0] instanceof Request ? call[0].url : String(call[0]);
+      return url === endpoint;
+    });
+    expect(intakeCalls.length).toBe(2);
+
+    const firstIntakeCall = intakeCalls[0];
+    expect(firstIntakeCall[0]).toBe(endpoint);
+    expect(firstIntakeCall[1]).toMatchObject({
+      method: 'POST',
+      body: expect.stringContaining('"event":"payment.received"'),
+      headers: expect.objectContaining({ 'x-module-source': 'fbr-sales' }),
+    });
 
     const deliveredBody = await delivered.json();
     const duplicateBody = await duplicate.json();
@@ -104,7 +115,7 @@ describe('Sales receitas proxy routes', () => {
       event: 'payment.received',
       data: {
         parceiro_id: partnerId,
-        parceiro_nome: 'Parceiro Finance Bridge',
+        parceiro_nome: partnerName,
         empresa_id: getFinanceTestCompanyIds().alpha,
         valor: 12500,
         periodo_ref: '2026-05',
@@ -112,12 +123,12 @@ describe('Sales receitas proxy routes', () => {
       },
     });
 
-    const receivables = await financeRecebimentos.GET(request('/api/proxy/finance/recebimentos?parceiro=Finance%20Bridge'));
+    const receivables = await financeRecebimentos.GET(request('/api/proxy/finance/recebimentos?parceiro=' + encodeURIComponent(partnerName)));
     const receivablesBody = await receivables.json();
     expect(receivablesBody.data).toEqual([
       expect.objectContaining({
         parceiro_id: partnerId,
-        partner_name: 'Parceiro Finance Bridge',
+        partner_name: partnerName,
         amount: 12500,
         statement_ref: '2026-05',
         status: 'pendente',
