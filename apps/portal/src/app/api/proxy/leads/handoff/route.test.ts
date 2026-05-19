@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetClickStoreForTests } from '@/lib/click/store';
 import { getLeadsTestCompanyIds, resetLeadsStoreForTests } from '@/lib/leads/store';
+import { createClient } from '@supabase/supabase-js';
 
 const ids = getLeadsTestCompanyIds();
+
+function getServiceSupabase() {
+  const supabaseUrl = process.env.SUPABASE_URL!;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
+  return createClient(supabaseUrl, supabaseKey);
+}
 
 function leadsRequest(body: unknown) {
   return new Request('http://localhost/api/proxy/leads/handoff', {
@@ -38,14 +45,47 @@ describe('Leads handoff proxy route', () => {
     const { POST } = await import('./route');
     const clickAudit = await import('@/app/api/proxy/click/audit/route');
 
-    const response = await POST(leadsRequest({ lead_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02' }));
+    const supabase = getServiceSupabase();
+    const { data: baseLead } = await supabase.from('leads_leads').select('*').eq('id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02').single();
+    
+    const testLeadId = crypto.randomUUID();
+    await supabase.from('leads_leads').insert({
+      ...baseLead,
+      id: testLeadId,
+    });
+
+    // Duplicate related email cadences
+    const { data: cadences } = await supabase.from('leads_email_cadencias').select('*').eq('lead_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02');
+    if (cadences && cadences.length > 0) {
+      await supabase.from('leads_email_cadencias').insert(
+        cadences.map(c => ({
+          ...c,
+          id: crypto.randomUUID(),
+          lead_id: testLeadId
+        }))
+      );
+    }
+
+    // Duplicate related agent logs
+    const { data: logs } = await supabase.from('leads_agent_logs').select('*').eq('lead_id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02');
+    if (logs && logs.length > 0) {
+      await supabase.from('leads_agent_logs').insert(
+        logs.map(l => ({
+          ...l,
+          id: crypto.randomUUID(),
+          lead_id: testLeadId
+        }))
+      );
+    }
+
+    const response = await POST(leadsRequest({ lead_id: testLeadId }));
     const body = await response.json();
     console.log("LEADS HANDOFF ROUTE ERROR BODY:", JSON.stringify(body, null, 2));
 
     expect(response.status).toBe(201);
     expect(body.deal_id).toEqual(expect.any(String));
     expect(body.click).toMatchObject({
-      leadId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02',
+      leadId: testLeadId,
       source: 'fbr_leads',
       stage: 'contato_inicial',
     });
@@ -53,7 +93,7 @@ describe('Leads handoff proxy route', () => {
       event: 'lead.qualified',
       module_source: 'fbr-leads',
       data: {
-        lead_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02',
+        lead_id: testLeadId,
         empresa_id: ids.alpha,
         etapa_final: 'sql_entregue',
         cadencia: {
@@ -87,7 +127,7 @@ describe('Leads handoff proxy route', () => {
             payload: expect.objectContaining({
               module_source: 'fbr-leads',
               data: expect.objectContaining({
-                lead_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02',
+                lead_id: testLeadId,
                 cadencia: expect.objectContaining({ toques_enviados: 2 }),
                 deduplicacao: expect.objectContaining({ fontes_origem: expect.arrayContaining(['google_maps']) }),
               }),

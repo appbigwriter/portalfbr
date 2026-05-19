@@ -1,4 +1,4 @@
-import { listBrandKits } from '@/lib/social/store';
+import { listBrandKits } from '@/lib/social/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {

@@ -1,4 +1,4 @@
-import { createBrandKit, listBrandKits } from '@/lib/design/store';
+import { createBrandKit, listBrandKits } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ brand_kits: listBrandKits(context) });
+    return Response.json({ brand_kits: await listBrandKits(context) });
   } catch (error) {
     return jsonError(error);
   }
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ brand_kit: createBrandKit(context, await request.json()) }, { status: 201 });
+    return Response.json({ brand_kit: await createBrandKit(context, await request.json()) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

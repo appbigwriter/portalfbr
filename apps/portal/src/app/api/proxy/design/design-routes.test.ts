@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetDesignStoreForTests } from '@/lib/design/store';
+import { resetDesignStoreForTests } from '@/lib/design/store-db';
 
 function request(path: string, init: RequestInit = {}) {
   return new Request(`http://localhost${path}`, {

@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const result = listPayables(context, parsePayablesQuery(request.url));
+    const result = await listPayables(context, parsePayablesQuery(request.url));
     return jsonList(result.items, result.pagination);
   } catch (error) {
     return jsonError(error);
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return jsonSuccess(createPayable(context, await request.json()), { status: 201 });
+    return jsonSuccess(await createPayable(context, await request.json()), { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

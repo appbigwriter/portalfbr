@@ -11,7 +11,7 @@ export async function GET(
 
   try {
     const { id } = await params;
-    const versoesData = listVersoes(id, context);
+    const versoesData = await listVersoes(id, context);
     return withSecurityHeaders(Response.json({ versoes: versoesData }));
   } catch (error) {
     return jsonError(error);

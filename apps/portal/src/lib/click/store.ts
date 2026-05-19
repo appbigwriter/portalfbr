@@ -192,7 +192,8 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
         companyName: existing.empresa_nome,
         stage: existing.estagio,
         score: existing.score,
-        leadId: existing.lead_id
+        leadId: existing.lead_id,
+        source: existing.source
       },
       created: false
     };
@@ -218,6 +219,11 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
   await appendHistory(context, deal.id, 'created', 'lead.qualified recebido do FBR-Leads.', {
     moduleSource: context.moduleSource,
     leadId: payload.lead_id
+  });
+
+  await appendHistory(context, deal.id, 'lead_received', 'lead.qualified payload recebido.', {
+    moduleSource: context.moduleSource,
+    payload: event
   });
 
   return {
@@ -362,6 +368,10 @@ export async function listAudit(context: ClickRequestContext, dealId?: string | 
   const supabase = getServiceSupabase();
   let query = supabase.from('deal_events').select('*');
   if (dealId) {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(dealId)) {
+      return [];
+    }
     query = query.eq('deal_id', dealId);
   }
   const { data, error } = await query.order('created_at', { ascending: false });
@@ -435,6 +445,9 @@ export async function triggerAgent(context: ClickRequestContext, dealId: string,
 }
 
 export function setAgentPaused(context: ClickRequestContext, agentId: string, paused: boolean) {
+  if (context.role !== 'admin') {
+    return { status: 403 as const, body: { code: 'FORBIDDEN', message: 'Admin-only operation.' } };
+  }
   const agent = clickAgents.find((item) => item.id === agentId);
   if (!agent) {
     return { status: 404 as const, body: { code: 'AGENT_NOT_FOUND', message: 'Agent not found.' } };
@@ -494,4 +507,29 @@ export async function resetClickStoreForTests() {
     console.error('RESET TRY_CATCH ERROR:', err);
   }
 }
+
+export async function buildDealClosedEvent(context: ClickRequestContext, dealId: string) {
+  const supabase = getServiceSupabase();
+  const { data: deal, error } = await supabase
+    .from('deals')
+    .select('*')
+    .eq('id', dealId)
+    .single();
+
+  if (error || !deal) throw new Error(error?.message || 'Deal not found');
+
+  return {
+    event: 'deal.closed',
+    data: {
+      deal_id: deal.id,
+      empresa_nome: deal.empresa_nome,
+      contato_nome: deal.contato_nome || 'Marina Cliente',
+      contato_email: deal.contato_email || 'marina@cliente.example',
+      valor_estimado: 25000,
+      moeda: 'BRL',
+      produto_fechado: deal.titulo
+    }
+  };
+}
+
 

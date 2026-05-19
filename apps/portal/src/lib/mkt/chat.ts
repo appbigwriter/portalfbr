@@ -57,6 +57,7 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
   const inconsistencyFlags = detectMktChatInconsistencyFlags(context);
   const suggestions = buildMktChatProactiveSuggestions(context);
   const operationalDigest = buildMktChatOperationalDigest(context);
+  const contextManifest = buildMktChatContextManifest(context);
 
   return [
     'Voce e o assistente contextual do FBR-MKT.',
@@ -74,6 +75,9 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
       uvp: context.diagnostico?.uvp ?? strategy?.posicionamento.uvp ?? null,
       score_viabilidade: context.diagnostico?.score_viab ?? null,
       justificativa: context.diagnostico?.justificativa ?? null,
+      nicho: context.diagnostico?.nicho ?? context.estrategia.nicho ?? null,
+      budget_estimado: context.diagnostico?.budget_estimado ?? null,
+      timeline_estimado: context.diagnostico?.timeline_estimado ?? null,
     })}`,
     `Estrategia: ${JSON.stringify({
       posicionamento: strategy?.posicionamento ?? null,
@@ -98,6 +102,7 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
     })}`,
     `Calendario: ${JSON.stringify(calendarSummary)}`,
     `Roadmap: ${JSON.stringify(roadmapSummary)}`,
+    `Manifesto do contexto PRD: ${JSON.stringify(contextManifest)}`,
     `Resumo operacional: ${JSON.stringify(operationalDigest)}`,
     `Historico recente: ${JSON.stringify(historySummary)}`,
     `Sinais de inconsistencia: ${JSON.stringify(inconsistencyFlags)}`,
@@ -127,12 +132,15 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
   const suggestions = buildMktChatProactiveSuggestions(context);
   const refinementIntents = detectMktChatRefinementIntents(message);
   const operationalDigest = buildMktChatOperationalDigest(context);
+  const contextManifest = buildMktChatContextManifest(context);
 
   return [
     `Resposta contextual provisoria para "${context.estrategia.nome}".`,
     `Pedido atual: ${message.trim()}`,
     `Historico considerado: ${history.resumo || 'sem historico recente'}`,
+    `Manifesto PRD: diagnostico=${contextManifest.diagnostico.status}, estrategia=${contextManifest.estrategia.status}, copy=${contextManifest.copy.total_variantes} variantes, captacao=${contextManifest.captacao.total_lead_magnets} lead magnets, calendario=${contextManifest.calendario.total_itens} itens, roadmap=${contextManifest.roadmap.total_tarefas} tarefas, historico=${contextManifest.historico.turnos_considerados} turnos.`,
     `Contexto operacional considerado: ${operationalDigest.diagnostico}; ${operationalDigest.estrategia}; ${operationalDigest.copy}; ${operationalDigest.calendario}; ${operationalDigest.roadmap}.`,
+    `Fonte do briefing: ${context.estrategia.doc_path ?? 'Nao informada'}; nicho ${context.diagnostico?.nicho ?? context.estrategia.nicho ?? 'Nao informado'}; budget diagnostico ${context.diagnostico?.budget_estimado ?? 'nao estimado'}; timeline diagnostico ${context.diagnostico?.timeline_estimado ?? 'nao estimada'}.`,
     '',
     `UVP: ${context.diagnostico?.uvp ?? strategy?.posicionamento.uvp ?? 'Nao definida'}`,
     `Persona principal: ${context.diagnostico?.persona.nome ?? 'Nao definida'}`,
@@ -365,6 +373,10 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
       `score ${context.diagnostico?.score_viab ?? 'sem score'}`,
       `persona ${context.diagnostico?.persona.nome ?? 'nao definida'}`,
       `uvp ${context.diagnostico?.uvp ?? strategy?.posicionamento.uvp ?? 'nao definida'}`,
+      `nicho ${context.diagnostico?.nicho ?? context.estrategia.nicho ?? 'nao definido'}`,
+      `budget ${context.diagnostico?.budget_estimado ?? 'nao estimado'}`,
+      `timeline ${context.diagnostico?.timeline_estimado ?? 'nao estimada'}`,
+      `documento ${context.estrategia.doc_path ?? 'nao informado'}`,
     ].join(', '),
     estrategia: [
       `versao ${context.versao?.versao ?? context.estrategia.versao ?? 'sem versao'}`,
@@ -381,5 +393,53 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
     roadmap: firstRoadmapTask
       ? `${context.roadmap.length} tarefas; primeira ${firstRoadmapTask.fase}: ${firstRoadmapTask.item} (${firstRoadmapTask.status})`
       : 'sem roadmap persistido',
+  };
+}
+
+export function buildMktChatContextManifest(context: MktChatContext) {
+  const strategy = context.versao?.conteudo;
+
+  return {
+    estrategia_id: context.estrategia.id ?? null,
+    empresa_id: context.estrategia.empresa_id,
+    briefing_original: context.estrategia.doc_path ?? null,
+    diagnostico: {
+      status: context.diagnostico ? (context.diagnostico.aprovado ? 'aprovado' : 'pendente') : 'ausente',
+      score_viabilidade: context.diagnostico?.score_viab ?? null,
+      persona: context.diagnostico?.persona.nome ?? null,
+      nicho: context.diagnostico?.nicho ?? context.estrategia.nicho ?? null,
+      budget_estimado: context.diagnostico?.budget_estimado ?? null,
+      timeline_estimado: context.diagnostico?.timeline_estimado ?? null,
+    },
+    estrategia: {
+      status: context.versao ? 'versao_ativa' : 'sem_versao_ativa',
+      versao: context.versao?.versao ?? context.estrategia.versao ?? null,
+      canais: strategy?.mix_canais.length ?? 0,
+      campanhas: strategy?.campanhas.length ?? 0,
+      kpis: strategy?.kpis.length ?? 0,
+    },
+    copy: {
+      total_variantes: context.copy.length,
+      campanhas_cobertas: [...new Set(context.copy.map((item) => item.campanha_nome))],
+      tipos: [...new Set(context.copy.map((item) => item.tipo))],
+    },
+    captacao: {
+      total_lead_magnets: context.leadMagnets.length,
+      funis: [...new Set(context.leadMagnets.map((item) => item.funil_estagio))],
+    },
+    calendario: {
+      total_itens: context.calendario.length,
+      quick_wins: context.calendario.filter((item) => item.is_quick_win).length,
+      canais: [...new Set(context.calendario.map((item) => item.canal))],
+    },
+    roadmap: {
+      total_tarefas: context.roadmap.length,
+      fases: [...new Set(context.roadmap.map((item) => item.fase))],
+      pendentes: context.roadmap.filter((item) => item.status !== 'concluido').length,
+    },
+    historico: {
+      turnos_considerados: context.history.length,
+      janela_maxima_turnos: 20,
+    },
   };
 }

@@ -8,7 +8,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const body = await request.json().catch(() => undefined);
-    return jsonSuccess(rejectReconciliationItem(context, id, body));
+    return jsonSuccess(await rejectReconciliationItem(context, id, body));
   } catch (error) {
     return jsonError(error);
   }

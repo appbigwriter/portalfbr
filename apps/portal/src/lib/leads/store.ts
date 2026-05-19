@@ -206,9 +206,9 @@ function normalizeZodError(error: z.ZodError) {
   return new LeadsValidationError(hasMissingRequired ? 'Required fields are missing.' : 'Payload validation failed.', hasMissingRequired ? 400 : 422, error.issues);
 }
 
-const ICP_BR_EUA = 'llllllll-llll-4lll-8lll-llllllllll01';
-const ICP_MKT_SP = 'llllllll-llll-4lll-8lll-llllllllll02';
-const ICP_ECOM = 'llllllll-llll-4lll-8lll-llllllllll03';
+const ICP_BR_EUA = '22222222-2222-4222-8222-222222222201';
+const ICP_MKT_SP = '22222222-2222-4222-8222-222222222202';
+const ICP_ECOM = '22222222-2222-4222-8222-222222222203';
 const DOM_OUTREACH = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
 const DOM_MAIL = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2';
 const DOM_NOVO = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd3';
@@ -748,6 +748,18 @@ const initialReports: Report[] = [
     leads_captados: 72, leads_qualificados: 28, sqls_entregues: 3,
     taxa_resposta: 2.8, bounce_rate: 1.4, score_medio: 61,
     icp_perfomance: [
+      { icp_id: ICP_BR_EUA, icp_nome: 'Empresas Brasileiras nos EUA', leads: 28, sqls: 1, taxa_conversao: 3.6 },
+      { icp_id: ICP_MKT_SP, icp_nome: 'Marketing Agencies SP', leads: 31, sqls: 2, taxa_conversao: 6.5 },
+      { icp_id: ICP_ECOM, icp_nome: 'E-commerce Mid-Market', leads: 13, sqls: 0, taxa_conversao: 0 },
+    ],
+    sugestoes: [
+      'Toque 3 (urgência leve) teve melhor taxa de resposta — testar mais referências a clientes similares',
+      'ICP E-commerce sem SQLs — revisar score_minimo (70 pode estar alto demais para volume disponível)',
+    ],
+    gerado_por: 'time6_inteligencia', created_at: '2026-04-28T08:00:00.000Z',
+  },
+];
+
 // DB Helper Functions
 function getServiceSupabase() {
   const supabaseUrl = process.env.SUPABASE_URL!;
@@ -790,15 +802,26 @@ function toLeadModel(db: any): Lead {
   return {
     ...db,
     company_id: db.empresa_id,
+    created_by: db.user_id,
   };
 }
 
 function toLeadDb(model: any): any {
   if (!model) return model;
-  const { company_id, ...rest } = model;
+  const { company_id, created_by, ...rest } = model;
+  const curTime = now();
   return {
     ...rest,
     empresa_id: company_id,
+    user_id: created_by,
+    site_tecnologias: model.site_tecnologias ?? [],
+    fontes_origem: model.fontes_origem ?? [],
+    created_at: model.created_at ?? curTime,
+    updated_at: model.updated_at ?? curTime,
+    email_valido: model.email_valido ?? 'nao_verificado',
+    score: model.score ?? 0,
+    fonte: model.fonte ?? 'manual',
+    etapa: model.etapa ?? 'captado',
   };
 }
 
@@ -812,7 +835,7 @@ function toIcpModel(db: any): ICP {
 
 function toIcpDb(model: any): any {
   if (!model) return model;
-  const { company_id, ...rest } = model;
+  const { company_id, total_leads, total_sqls, taxa_conversao, ...rest } = model;
   return {
     ...rest,
     empresa_id: company_id,
@@ -829,7 +852,18 @@ function toDomainModel(db: any): Domain {
 
 function toDomainDb(model: any): any {
   if (!model) return model;
-  const { company_id, ...rest } = model;
+  const {
+    company_id,
+    open_rate,
+    spam_complaint_rate,
+    blacklist,
+    spf_ok,
+    dkim_ok,
+    dmarc_ok,
+    total_envios_7d,
+    total_bounces_7d,
+    ...rest
+  } = model;
   return {
     ...rest,
     empresa_id: company_id,
@@ -874,45 +908,100 @@ export async function resetLeadsStoreForTests() {
   const supabase = getServiceSupabase();
   
   // Clean tables
-  await supabase.from('leads_agent_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_email_cadencias').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_campaigns').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_source_records').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_source_runs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_leads').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_icps').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_domains').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_agents').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('leads_email_templates').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  const cleanLogs = await supabase.from('leads_agent_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanLogs.error) throw new Error("clean logs: " + cleanLogs.error.message);
+
+  const cleanCad = await supabase.from('leads_email_cadencias').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanCad.error) throw new Error("clean cadences: " + cleanCad.error.message);
+
+  const cleanCamp = await supabase.from('leads_campaigns').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanCamp.error) throw new Error("clean campaigns: " + cleanCamp.error.message);
+
+  const cleanRep = await supabase.from('leads_reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanRep.error) throw new Error("clean reports: " + cleanRep.error.message);
+
+  const cleanRec = await supabase.from('leads_source_records').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanRec.error) throw new Error("clean records: " + cleanRec.error.message);
+
+  const cleanRuns = await supabase.from('leads_source_runs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanRuns.error) throw new Error("clean runs: " + cleanRuns.error.message);
+
+  const cleanLeads = await supabase.from('leads_leads').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanLeads.error) throw new Error("clean leads: " + cleanLeads.error.message);
+
+  const cleanIcps = await supabase.from('leads_icps').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanIcps.error) throw new Error("clean icps: " + cleanIcps.error.message);
+
+  const cleanDom = await supabase.from('leads_domains').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanDom.error) throw new Error("clean domains: " + cleanDom.error.message);
+
+  const cleanAg = await supabase.from('leads_agents').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanAg.error) throw new Error("clean agents: " + cleanAg.error.message);
+
+  const cleanTemp = await supabase.from('leads_email_templates').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (cleanTemp.error) throw new Error("clean templates: " + cleanTemp.error.message);
 
   // Seed mock data
   if (initialICPs.length > 0) {
-    await supabase.from('leads_icps').insert(initialICPs.map(x => toIcpDb(x)));
+    const res = await supabase.from('leads_icps').insert(initialICPs.map(x => toIcpDb(x)));
+    if (res.error) throw new Error("seed icps: " + res.error.message);
   }
   if (initialDomains.length > 0) {
-    await supabase.from('leads_domains').insert(initialDomains.map(x => toDomainDb(x)));
+    const res = await supabase.from('leads_domains').insert(initialDomains.map(x => toDomainDb(x)));
+    if (res.error) throw new Error("seed domains: " + res.error.message);
   }
   if (initialAgents.length > 0) {
-    await supabase.from('leads_agents').insert(initialAgents);
+    const res = await supabase.from('leads_agents').insert(
+      initialAgents.map(x => ({
+        ...x,
+        id: `a1111111-1111-4111-8111-${x.id.replace('a', '').padStart(12, '0')}`
+      }))
+    );
+    if (res.error) throw new Error("seed agents: " + res.error.message);
   }
   if (initialCampaigns.length > 0) {
-    await supabase.from('leads_campaigns').insert(initialCampaigns);
+    const res = await supabase.from('leads_campaigns').insert(initialCampaigns);
+    if (res.error) throw new Error("seed campaigns: " + res.error.message);
   }
   if (initialEmailTemplates.length > 0) {
-    await supabase.from('leads_email_templates').insert(initialEmailTemplates.map(x => toEmailTemplateDb(x)));
+    const res = await supabase.from('leads_email_templates').insert(
+      initialEmailTemplates.map(x => ({
+        ...toEmailTemplateDb(x),
+        id: `7e300000-0000-0000-0000-${x.id.replace('tpl', '').padStart(12, '0')}`
+      }))
+    );
+    if (res.error) throw new Error("seed templates: " + res.error.message);
   }
   if (initialLeads.length > 0) {
-    await supabase.from('leads_leads').insert(initialLeads.map(x => toLeadDb(x)));
+    const res = await supabase.from('leads_leads').insert(initialLeads.map(x => toLeadDb(x)));
+    if (res.error) throw new Error("seed leads: " + res.error.message);
   }
   if (initialEmailCadencias.length > 0) {
-    await supabase.from('leads_email_cadencias').insert(initialEmailCadencias.map(x => toEmailCadenciaDb(x)));
+    const res = await supabase.from('leads_email_cadencias').insert(
+      initialEmailCadencias.map(x => ({
+        ...toEmailCadenciaDb(x),
+        id: `ec000000-0000-0000-0000-${x.id.replace('ec', '').padStart(12, '0')}`
+      }))
+    );
+    if (res.error) throw new Error("seed cadences: " + res.error.message);
   }
   if (initialAgentLogs.length > 0) {
-    await supabase.from('leads_agent_logs').insert(initialAgentLogs);
+    const res = await supabase.from('leads_agent_logs').insert(
+      initialAgentLogs.map(x => ({
+        ...x,
+        id: `10900000-0000-0000-0000-${x.id.replace('log', '').padStart(12, '0')}`
+      }))
+    );
+    if (res.error) throw new Error("seed logs: " + res.error.message);
   }
   if (initialReports.length > 0) {
-    await supabase.from('leads_reports').insert(initialReports);
+    const res = await supabase.from('leads_reports').insert(
+      initialReports.map(x => ({
+        ...x,
+        id: `12e90000-0000-0000-0000-${x.id.replace('rpt', '').padStart(12, '0')}`
+      }))
+    );
+    if (res.error) throw new Error("seed reports: " + res.error.message);
   }
 }
 

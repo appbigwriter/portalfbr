@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return jsonSuccess(getDashboardKpis(context));
+    return jsonSuccess(await getDashboardKpis(context));
   } catch (error) {
     return jsonError(error);
   }

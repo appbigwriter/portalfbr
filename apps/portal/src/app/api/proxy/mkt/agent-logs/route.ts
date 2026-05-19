@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') ?? '50'), 200);
-    const logs = listAgentLogs(context, limit);
+    const logs = await listAgentLogs(context, limit);
     return withSecurityHeaders(Response.json({ logs }));
   } catch (error) {
     return jsonError(error);

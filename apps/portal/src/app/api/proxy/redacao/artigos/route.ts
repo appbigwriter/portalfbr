@@ -1,4 +1,4 @@
-import { listArtigos, createArtigo, parseArtigosQuery } from '@/lib/redacao/store';
+﻿import { listArtigos, createArtigo, parseArtigosQuery } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -24,3 +24,4 @@ export async function POST(request: Request) {
     return jsonError(error);
   }
 }
+

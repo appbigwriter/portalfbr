@@ -70,6 +70,7 @@ Concluido no estado atual conhecido. A automacao fechou MKT com gates verdes e e
 - Bridge `strategy.exported` validada sem modo `skipped` quando configurada.
 - Chat contextual validado com diagnostico, estrategia, copy/captacao, calendario e roadmap.
 - Worker MKT filtra `next_attempt_at` antes do batch limit e persiste timestamps terminais de jobs para SSE/status.
+- `queue-status` separa jobs persistidos `pending` entre `ready` e `delayed`, tornando backoff/retry observavel sem depender de memoria de processo.
 - Gates globais verdes no ultimo fechamento MKT.
 
 ---
@@ -107,6 +108,13 @@ Parcial. O handoff `Leads -> Click` foi validado e a Story 3.1.1 fechou a base d
 - Deduplicacao impede leads ativos duplicados por empresa usando email, CNPJ, site ou chave de origem.
 - Runs com blocker externo usam `fail_reason` e ficam em estado terminal `failed`.
 - Gates verdes: lint, typecheck, testes completos e build.
+
+### Evidencia complementar em 2026-05-19
+
+- Story 4.1 hardening: o caminho persistido de source capture agora grava `hash_deduplicacao` e `fontes_origem` em `leads_leads`, rejeita chaves instaveis geradas por tempo, persiste linhas invalidas como source records com erro e transforma `fail_reason` externo em run terminal `failed`.
+- Rota `GET /api/proxy/leads/source-runs?id=...` usa import estatico do caminho persistido para records, e o teste impede reintroduzir `@/lib/leads/store` no runtime de source-runs.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/source-capture.test.ts src/lib/leads/store-db.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 10 testes; lint focado nos arquivos alterados passou.
+- Parcial/blocker: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida async/type repo-wide, especialmente consumidores antigos de `apps/portal/src/lib/leads/store.ts`; isso precisa ser fechado antes de mover FBR-Leads para conforme.
 
 ### Integracao pendente ou a revalidar
 

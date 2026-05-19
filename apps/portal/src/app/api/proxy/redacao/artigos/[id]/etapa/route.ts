@@ -1,5 +1,5 @@
 import { EtapaArtigoSchema } from '@/lib/redacao/types';
-import { forceArtigoEtapa } from '@/lib/redacao/store';
+import { forceArtigoEtapa } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../../../_shared';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -10,7 +10,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await request.json() as { etapa?: string };
     const etapa = EtapaArtigoSchema.parse(body.etapa);
-    return Response.json({ artigo: forceArtigoEtapa(context, id, etapa) });
+    return Response.json({ artigo: await forceArtigoEtapa(context, id, etapa) });
   } catch (error) {
     return jsonError(error);
   }

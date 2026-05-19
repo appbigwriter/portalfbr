@@ -8,7 +8,42 @@ import {
   generateMktPptxBuffer,
   resolveClickBridgeEndpoint,
   type MktExportBundle,
+  type StrategyExportedEvent,
 } from './export';
+
+const clickStoreMock = vi.hoisted(() => ({
+  audit: [] as Array<{
+    dealId: string;
+    type: string;
+    metadata: Record<string, unknown>;
+  }>,
+}));
+
+vi.mock('@/lib/click/store', () => ({
+  contextFromHeaders: (headers: Headers, fallbackModuleSource = 'click') => ({
+    moduleSource: headers.get('x-module-source') ?? fallbackModuleSource,
+    role: (headers.get('x-user-role') ?? 'operator') === 'admin' ? 'admin' : 'operator',
+    userId: headers.get('x-user-id') ?? 'test-user',
+    workspaceId: headers.get('x-workspace-id') ?? headers.get('x-company-id') ?? 'test-company',
+  }),
+  resetClickStoreForTests: async () => {
+    clickStoreMock.audit = [];
+  },
+  recordStrategyExportedEvent: async (context: { moduleSource: string }, input: StrategyExportedEvent) => {
+    clickStoreMock.audit.push({
+      dealId: input.data.estrategia_id,
+      type: 'cross_module_event',
+      metadata: {
+        event: input.event,
+        moduleSource: context.moduleSource,
+        exportadoPor: input.data.exportado_por,
+      },
+    });
+    return input;
+  },
+  listAudit: async (_context: unknown, dealId?: string | null) =>
+    clickStoreMock.audit.filter((event) => !dealId || event.dealId === dealId),
+}));
 
 const estrategiaId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const empresaId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

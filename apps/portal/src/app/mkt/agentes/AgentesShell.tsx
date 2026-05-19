@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import type { MktAgent, MktAgentActionLog } from '@/lib/mkt/types';
+import type { MktQueueStatusCounts } from '@/lib/mkt/queue';
 
 const agentSlots = [
   { slot: 'extrator', icon: '📥', name: 'Extrator', queue: 'mkt:upload', description: 'Extrai SWOT, persona, UVP e score de viabilidade do documento' },
@@ -17,7 +18,7 @@ export function AgentesShell() {
   const [agents, setAgents] = useState<MktAgent[]>([]);
   const [logs, setLogs] = useState<MktAgentActionLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [queueStatus, setQueueStatus] = useState<Record<string, { pending: number; processing: number; done: number; failed: number }>>({});
+  const [queueStatus, setQueueStatus] = useState<Record<string, MktQueueStatusCounts>>({});
 
   const fetchData = useCallback(async () => {
     try {
@@ -82,7 +83,7 @@ export function AgentesShell() {
                 </div>
                 {queue && (
                   <div className="mkt-agent-queue-stats">
-                    <small>Pending: {queue.pending} | Processing: {queue.processing} | Done: {queue.done} | Failed: {queue.failed}</small>
+                    <small>Ready: {queue.ready} | Delayed: {queue.delayed} | Processing: {queue.processing} | Done: {queue.done} | Failed: {queue.failed}</small>
                   </div>
                 )}
               </article>
@@ -100,7 +101,7 @@ export function AgentesShell() {
           <table className="mkt-table">
             <thead>
               <tr>
-                <th>Fila</th><th>Pending</th><th>Processing</th><th>Done</th><th>Failed</th>
+                <th>Fila</th><th>Pending</th><th>Ready</th><th>Delayed</th><th>Processing</th><th>Done</th><th>Failed</th>
               </tr>
             </thead>
             <tbody>
@@ -108,6 +109,8 @@ export function AgentesShell() {
                 <tr key={name}>
                   <th>{name}</th>
                   <td>{status.pending}</td>
+                  <td>{status.ready}</td>
+                  <td>{status.delayed}</td>
                   <td>{status.processing}</td>
                   <td>{status.done}</td>
                   <td className={status.failed > 0 ? 'mkt-alert-text' : ''}>{status.failed}</td>

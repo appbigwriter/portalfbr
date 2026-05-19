@@ -1,4 +1,4 @@
-import { getBrandKit, previewBrandKitWebhook, updateBrandKit } from '@/lib/design/store';
+import { getBrandKit, previewBrandKitWebhook, updateBrandKit } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -8,8 +8,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     return Response.json({
-      brand_kit: getBrandKit(context, id),
-      social_webhook_preview: previewBrandKitWebhook(context, id),
+      brand_kit: await getBrandKit(context, id),
+      social_webhook_preview: await previewBrandKitWebhook(context, id),
     });
   } catch (error) {
     return jsonError(error);
@@ -22,10 +22,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   try {
     const { id } = await params;
-    const brandKit = updateBrandKit(context, id, await request.json());
+    const brandKit = await updateBrandKit(context, id, await request.json());
     return Response.json({
       brand_kit: brandKit,
-      social_webhook_preview: previewBrandKitWebhook(context, id),
+      social_webhook_preview: await previewBrandKitWebhook(context, id),
     });
   } catch (error) {
     return jsonError(error);

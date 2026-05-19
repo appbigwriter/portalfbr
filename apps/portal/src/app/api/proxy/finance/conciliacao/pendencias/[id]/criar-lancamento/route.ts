@@ -8,7 +8,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (context instanceof Response) return context;
 
   try {
-    return jsonSuccess(createEntryFromReconciliation(context, id, await request.json().catch(() => undefined)), { status: 201 });
+    return jsonSuccess(await createEntryFromReconciliation(context, id, await request.json().catch(() => undefined)), { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

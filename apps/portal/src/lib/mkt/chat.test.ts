@@ -3,6 +3,7 @@ import {
   buildMktChatHistoryTurnSummaries,
   buildMktChatProactiveSuggestions,
   buildMktChatFallbackResponse,
+  buildMktChatContextManifest,
   buildMktChatOperationalDigest,
   buildMktChatSystemPrompt,
   createMktChatTextDeltaStream,
@@ -51,6 +52,9 @@ function context(): MktChatContext {
       uvp: 'Crescimento previsivel',
       score_viab: 82,
       justificativa: 'Mercado com demanda ativa.',
+      nicho: 'SaaS B2B',
+      budget_estimado: 'R$ 12.000',
+      timeline_estimado: '30 dias',
       aprovado: true,
     },
     versao: {
@@ -151,12 +155,18 @@ describe('MKT chat context', () => {
     expect(prompt).toContain('Copy e captacao:');
     expect(prompt).toContain('Calendario:');
     expect(prompt).toContain('Roadmap:');
+    expect(prompt).toContain('Manifesto do contexto PRD:');
     expect(prompt).toContain('Resumo operacional:');
     expect(prompt).toContain('Historico recente:');
     expect(prompt).toContain('Sinais de inconsistencia:');
     expect(prompt).toContain('Sugestoes proativas:');
     expect(prompt).toContain('Operacoes de refinamento suportadas:');
     expect(prompt).toContain('refinamento versionado');
+    expect(prompt).toContain('"budget_estimado":"R$ 12.000"');
+    expect(prompt).toContain('"timeline_estimado":"30 dias"');
+    expect(prompt).toContain('"status":"aprovado"');
+    expect(prompt).toContain('"total_variantes":1');
+    expect(prompt).toContain('"total_tarefas":1');
     expect(prompt).toContain('Quick win de autoridade');
     expect(prompt).toContain('Publicar diagnostico executivo');
   });
@@ -313,7 +323,9 @@ describe('MKT chat context', () => {
     expect(response).toContain('Resposta contextual provisoria');
     expect(response).toContain('Reduza o budget pela metade');
     expect(response).toContain('Historico considerado: sem historico recente');
+    expect(response).toContain('Manifesto PRD: diagnostico=aprovado, estrategia=versao_ativa, copy=1 variantes, captacao=1 lead magnets, calendario=1 itens, roadmap=1 tarefas, historico=0 turnos.');
     expect(response).toContain('Contexto operacional considerado: diagnostico aprovado, score 82');
+    expect(response).toContain('Fonte do briefing: uploads/empresa/viabilidade.pdf; nicho SaaS B2B; budget diagnostico R$ 12.000; timeline diagnostico 30 dias.');
     expect(response).toContain('1 variantes; primeira headline/linkedin para Diagnostico Executivo');
     expect(response).toContain('1 itens; primeiro 2026-05-14 linkedin/organico');
     expect(response).toContain('1 tarefas; primeira 0-30d');
@@ -344,11 +356,54 @@ describe('MKT chat context', () => {
 
   it('builds a compact operational digest from diagnostic, strategy, copy, calendar, and roadmap', () => {
     expect(buildMktChatOperationalDigest(context())).toEqual({
-      diagnostico: expect.stringContaining('persona Diretor Comercial'),
+      diagnostico: expect.stringContaining('budget R$ 12.000'),
       estrategia: expect.stringContaining('campanha Diagnostico Executivo (R$ 12.000)'),
       copy: expect.stringContaining('Transforme autoridade em pipeline.'),
       calendario: expect.stringContaining('Quick win de autoridade'),
       roadmap: expect.stringContaining('Publicar diagnostico executivo'),
+    });
+  });
+
+  it('builds a PRD context manifest with diagnostic, strategy, copy, calendar, roadmap, and history coverage', () => {
+    const ctx = context();
+    ctx.history = [
+      {
+        id: crypto.randomUUID(),
+        estrategia_id: estrategiaId,
+        role: 'user',
+        conteudo: 'Quais proximos passos?',
+        created_at: '2026-05-13T10:00:00.000Z',
+      },
+    ];
+
+    expect(buildMktChatContextManifest(ctx)).toEqual({
+      estrategia_id: estrategiaId,
+      empresa_id: empresaId,
+      briefing_original: 'uploads/empresa/viabilidade.pdf',
+      diagnostico: expect.objectContaining({
+        status: 'aprovado',
+        score_viabilidade: 82,
+        persona: 'Diretor Comercial',
+        nicho: 'SaaS B2B',
+        budget_estimado: 'R$ 12.000',
+        timeline_estimado: '30 dias',
+      }),
+      estrategia: expect.objectContaining({
+        status: 'versao_ativa',
+        versao: 2,
+        canais: 1,
+        campanhas: 1,
+        kpis: 1,
+      }),
+      copy: expect.objectContaining({
+        total_variantes: 1,
+        campanhas_cobertas: ['Diagnostico Executivo'],
+        tipos: ['headline'],
+      }),
+      captacao: expect.objectContaining({ total_lead_magnets: 1, funis: ['topo'] }),
+      calendario: expect.objectContaining({ total_itens: 1, quick_wins: 1, canais: ['linkedin'] }),
+      roadmap: expect.objectContaining({ total_tarefas: 1, fases: ['0-30d'], pendentes: 1 }),
+      historico: { turnos_considerados: 1, janela_maxima_turnos: 20 },
     });
   });
 });

@@ -73,10 +73,12 @@ export async function POST(request: Request) {
       if (!claimed) continue;
 
       try {
+        const clickBridgeEndpoint = resolveClickBridgeEndpoint(process.env.MKT_CLICK_BRIDGE_URL, request.url);
+
         if (typedJob.categoria === 'export') {
-          await processExportJob(typedJob, resolveClickBridgeEndpoint(undefined, request.url));
+          await processExportJob(typedJob, clickBridgeEndpoint);
         } else if (typedJob.categoria === 'fbr_click_delivery') {
-          await processClickDeliveryJob(typedJob, resolveClickBridgeEndpoint(undefined, request.url));
+          await processClickDeliveryJob(typedJob, clickBridgeEndpoint);
         } else if (typedJob.categoria === 'extracao') {
           await processExtraction(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
         } else if (typedJob.categoria === 'geracao_estrategia') {
@@ -214,6 +216,9 @@ async function processClickDeliveryJob(job: MktProcessingJob, clickBridgeEndpoin
 
   if (bridgeResult.status === 'failed') {
     throw new Error(`strategy.exported delivery failed: ${bridgeResult.message}`);
+  }
+  if (bridgeResult.status === 'skipped') {
+    throw new Error(`strategy.exported delivery skipped: ${bridgeResult.reason}`);
   }
 }
 

@@ -1,4 +1,4 @@
-import { updateFonte } from '@/lib/redacao/store';
+import { updateFonte } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../../../_shared';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -7,7 +7,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const { id } = await params;
-    return Response.json({ fonte: updateFonte(context, id, { ativo: true }) });
+    return Response.json({ fonte: await updateFonte(context, id, { ativo: true }) });
   } catch (error) {
     return jsonError(error);
   }

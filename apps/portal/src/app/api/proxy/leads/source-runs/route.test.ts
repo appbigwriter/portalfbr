@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const mockState = vi.hoisted(() => {
   const companyId = '11111111-1111-4111-8111-111111111111';
@@ -144,6 +146,13 @@ describe('Leads source runs route', () => {
     });
   });
 
+  it('lists persisted source runs scoped by the persistent store path', async () => {
+    const response = await GET(request('/api/proxy/leads/source-runs'));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ source_runs: [mockState.run] });
+  });
+
   it('requires the approved proxy context before source capture', async () => {
     const response = await POST(new Request('http://localhost/api/proxy/leads/source-runs', {
       method: 'POST',
@@ -152,5 +161,13 @@ describe('Leads source runs route', () => {
     }));
 
     expect(response.status).toBe(401);
+  });
+
+  it('does not import the legacy in-memory Leads store from the runtime route', () => {
+    const source = readFileSync(fileURLToPath(import.meta.url).replace(/route\.test\.ts$/, 'route.ts'), 'utf8');
+
+    expect(source).not.toContain("@/lib/leads/store'");
+    expect(source).toContain('@/lib/leads/source-capture');
+    expect(source).toContain('@/lib/leads/store-db');
   });
 });

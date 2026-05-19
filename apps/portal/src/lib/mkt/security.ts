@@ -45,8 +45,8 @@ export async function checkPersistentRateLimit(
     };
   } catch {
     return {
-      allowed: true,
-      remaining: -1,
+      allowed: false,
+      remaining: 0,
       resetAt: Date.now() + config.windowMs,
       source: 'supabase',
       unavailable: true,

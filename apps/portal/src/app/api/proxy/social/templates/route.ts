@@ -1,4 +1,4 @@
-import { createTemplate, listTemplates, parseSocialTemplatesQuery } from '@/lib/social/store';
+import { createTemplate, listTemplates, parseSocialTemplatesQuery } from '@/lib/social/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {

@@ -1,4 +1,4 @@
-import { removeFonte, updateFonte } from '@/lib/redacao/store';
+import { removeFonte, updateFonte } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -7,7 +7,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const { id } = await params;
-    return Response.json({ fonte: updateFonte(context, id, await request.json()) });
+    return Response.json({ fonte: await updateFonte(context, id, await request.json()) });
   } catch (error) {
     return jsonError(error);
   }
@@ -19,7 +19,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
   try {
     const { id } = await params;
-    return Response.json({ fonte: removeFonte(context, id) });
+    return Response.json({ fonte: await removeFonte(context, id) });
   } catch (error) {
     return jsonError(error);
   }

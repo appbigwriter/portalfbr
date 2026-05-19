@@ -1,4 +1,4 @@
-import { getDashboardKpis } from '@/lib/redacao/store';
+﻿import { getDashboardKpis } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -11,3 +11,4 @@ export async function GET(request: Request) {
     return jsonError(error);
   }
 }
+

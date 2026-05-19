@@ -1,5 +1,5 @@
 import { contextFromHeaders } from '@/lib/leads/store-db';
-import { captureLeadsFromSourceDb, getSourceRunDb, listSourceRunsDb } from '@/lib/leads/source-capture';
+import { captureLeadsFromSourceDb, getSourceRunDb, listSourceRecordsByRunDb, listSourceRunsDb } from '@/lib/leads/source-capture';
 import { jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -11,10 +11,8 @@ export async function GET(request: Request) {
     const runId = url.searchParams.get('id');
     if (runId) {
       const run = await getSourceRunDb(context, runId);
-      const records = await Promise.all([
-        import('@/lib/leads/source-capture').then(m => m.listSourceRecordsByRunDb(context, runId)),
-      ]);
-      return Response.json({ run, records: records[0] });
+      const records = await listSourceRecordsByRunDb(context, runId);
+      return Response.json({ run, records });
     }
     return Response.json({ source_runs: await listSourceRunsDb(context) });
   } catch (error) {

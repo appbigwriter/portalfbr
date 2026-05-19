@@ -6,31 +6,32 @@ describe('MKT queue contracts', () => {
     const status = buildQueueStatusFromRows([]);
 
     expect(Object.keys(status)).toEqual([...MKT_QUEUE_NAMES]);
-    expect(status['mkt:upload']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:estrategia']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:copy']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:calendario']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:export']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:fbr_click']).toEqual({ pending: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:upload']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:estrategia']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:copy']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:calendario']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:export']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:fbr_click']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 });
   });
 
   it('aggregates persisted jobs into their operational queues', () => {
+    const now = Date.parse('2026-05-14T10:00:00.000Z');
     const status = buildQueueStatusFromRows([
       { categoria: 'upload', status: 'pending' },
       { categoria: 'extracao', status: 'processing' },
       { categoria: 'geracao_estrategia', status: 'done' },
       { categoria: 'copy', status: 'failed' },
-      { categoria: 'calendario', status: 'pending' },
+      { categoria: 'calendario', status: 'pending', next_attempt_at: '2026-05-14T10:00:30.000Z' },
       { categoria: 'export', status: 'processing' },
       { categoria: 'fbr_click_delivery', status: 'pending' },
-    ]);
+    ], now);
 
-    expect(status['mkt:upload']).toEqual({ pending: 1, processing: 1, done: 0, failed: 0 });
-    expect(status['mkt:estrategia']).toEqual({ pending: 0, processing: 0, done: 1, failed: 0 });
-    expect(status['mkt:copy']).toEqual({ pending: 0, processing: 0, done: 0, failed: 1 });
-    expect(status['mkt:calendario']).toEqual({ pending: 1, processing: 0, done: 0, failed: 0 });
-    expect(status['mkt:export']).toEqual({ pending: 0, processing: 1, done: 0, failed: 0 });
-    expect(status['mkt:fbr_click']).toEqual({ pending: 1, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:upload']).toEqual({ pending: 1, ready: 1, delayed: 0, processing: 1, done: 0, failed: 0 });
+    expect(status['mkt:estrategia']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 1, failed: 0 });
+    expect(status['mkt:copy']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 1 });
+    expect(status['mkt:calendario']).toEqual({ pending: 1, ready: 0, delayed: 1, processing: 0, done: 0, failed: 0 });
+    expect(status['mkt:export']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 1, done: 0, failed: 0 });
+    expect(status['mkt:fbr_click']).toEqual({ pending: 1, ready: 1, delayed: 0, processing: 0, done: 0, failed: 0 });
   });
 
   it('models exponential retry scheduling for persisted jobs', () => {

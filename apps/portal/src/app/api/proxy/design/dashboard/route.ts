@@ -1,4 +1,4 @@
-import { getDesignArvaAgents, getDesignModuleSnapshot, previewBrandKitWebhook } from '@/lib/design/store';
+import { getDesignArvaAgents, getDesignModuleSnapshot, previewBrandKitWebhook } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -6,14 +6,15 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const snapshot = getDesignModuleSnapshot(context);
+    const snapshot = await getDesignModuleSnapshot(context);
     const webhookPreviews = Object.fromEntries(
-      snapshot.brand_kits.map((brandKit) => [brandKit.id ?? '', previewBrandKitWebhook(context, brandKit.id ?? '')]),
+      await Promise.all(
+        snapshot.brand_kits.map(async (brandKit) => [brandKit.id ?? '', await previewBrandKitWebhook(context, brandKit.id ?? '')]),),
     );
 
     return Response.json({
       snapshot,
-      available_agents: getDesignArvaAgents(),
+      available_agents: await getDesignArvaAgents(),
       webhook_previews: webhookPreviews,
     });
   } catch (error) {

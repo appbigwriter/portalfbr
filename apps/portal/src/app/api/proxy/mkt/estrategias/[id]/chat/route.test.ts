@@ -364,6 +364,11 @@ describe('MKT chat route contract', () => {
     vi.mocked(listRoadmapByEstrategia).mockClear();
     delete process.env.ZAI_API_KEY;
     delete process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_BASE_URL;
+    delete process.env.OPENAI_MODEL;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_BASE_URL;
+    delete process.env.OPENROUTER_MODEL;
   });
 
   it('returns persisted history with contextual suggestions and inconsistency flags', async () => {
@@ -597,6 +602,7 @@ describe('MKT chat route contract', () => {
     expect(stream).toContain('event: delta');
     expect(stream).toContain('event: done');
     expect(assistantText).toContain('Contexto operacional considerado');
+    expect(assistantText).toContain('Manifesto PRD: diagnostico=aprovado, estrategia=versao_ativa');
     expect(assistantText).toContain('Transforme autoridade em pipeline.');
     expect(assistantText).toContain('2026-05-14 linkedin/organico');
     expect(assistantText).toContain('0-30d');
@@ -685,6 +691,7 @@ describe('MKT chat route contract', () => {
       expect.objectContaining({
         messages: expect.arrayContaining([
           expect.objectContaining({ role: 'system', content: expect.stringContaining('Copy e captacao:') }),
+          expect.objectContaining({ role: 'system', content: expect.stringContaining('Manifesto do contexto PRD:') }),
           expect.objectContaining({ role: 'system', content: expect.stringContaining('Roadmap:') }),
           expect.objectContaining({ role: 'user', content: 'Simule uma mudanca de budget com impacto no calendario.' }),
         ]),

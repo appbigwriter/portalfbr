@@ -2,7 +2,7 @@ import {
   listConcepts,
   createConcept,
   searchConceptsSimilarity,
-} from '@/lib/videoflow/store';
+} from '@/lib/videoflow/store-db';
 import type { Channel, ConceptQuery } from '@/lib/videoflow/types';
 import { contextOrResponse, jsonError } from '../_shared';
 
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     }
     if (url.searchParams.get('aprovado') === 'true') query.aprovado = true;
     else if (url.searchParams.get('aprovado') === 'false') query.aprovado = false;
-    const concepts = listConcepts(context, query);
+    const concepts = await listConcepts(context, query);
     return Response.json({ concepts });
   } catch (error) {
     return jsonError(error);
@@ -42,10 +42,10 @@ export async function POST(request: Request) {
     const url = new URL(request.url);
     if (url.searchParams.get('action') === 'search') {
       const body = await request.json();
-      const results = searchConceptsSimilarity(context, body.query, body.top_k || 3);
+      const results = await searchConceptsSimilarity(context, body.query, body.top_k || 3);
       return Response.json({ results });
     }
-    return Response.json({ concept: createConcept(context, await request.json()) }, { status: 201 });
+    return Response.json({ concept: await createConcept(context, await request.json()) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

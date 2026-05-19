@@ -1,4 +1,4 @@
-import { listActivityLog, listAgentSlots } from '@/lib/design/store';
+import { listActivityLog, listAgentSlots } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function GET(request: Request) {

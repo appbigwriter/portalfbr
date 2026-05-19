@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ empr
 
   try {
     const { empresa_id } = await params;
-    return jsonSuccess(getProfitLoss(context, empresa_id));
+    return jsonSuccess(await getProfitLoss(context, empresa_id));
   } catch (error) {
     return jsonError(error);
   }

@@ -1,4 +1,4 @@
-import { aceitarUGC } from '@/lib/redacao/store';
+import { aceitarUGC } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../../../_shared';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -7,7 +7,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const { id } = await params;
-    return Response.json(aceitarUGC(context, id));
+    return Response.json(await aceitarUGC(context, id));
   } catch (error) {
     return jsonError(error);
   }

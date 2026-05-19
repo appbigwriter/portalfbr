@@ -1,4 +1,4 @@
-import { invalidateBrandKitCache, parseAndValidateBrandKitWebhook } from '@/lib/social/store';
+import { invalidateBrandKitCache, parseAndValidateBrandKitWebhook } from '@/lib/social/store-db';
 import { jsonError } from '../../_shared';
 
 export async function POST(request: Request) {

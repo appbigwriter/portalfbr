@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
-import { resetVideoFlowStoreForTests } from '@/lib/videoflow/store';
+import { resetVideoFlowStoreForTests } from '@/lib/videoflow/store-db';
 
 function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);

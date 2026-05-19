@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getConcept, approveConcept } from '@/lib/videoflow/store';
+import { getConcept, approveConcept } from '@/lib/videoflow/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const concept = getConcept(context, id);
+    const concept = await getConcept(context, id);
     return Response.json({ concept });
   } catch (error) {
     return jsonError(error);
@@ -29,7 +29,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const body = await request.json();
     if (body.action === 'approve') {
-      const concept = approveConcept(context, id);
+      const concept = await approveConcept(context, id);
       return Response.json({ concept });
     }
     return Response.json({ error: 'Unknown action' }, { status: 400 });

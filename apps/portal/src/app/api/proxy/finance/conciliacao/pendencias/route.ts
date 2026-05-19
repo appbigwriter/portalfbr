@@ -6,8 +6,8 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const items = listPendingReconciliation(context);
-    return jsonList(items, { total: items.length });
+    const result = await listPendingReconciliation(context);
+    return jsonList(result.items, { total: result.total });
   } catch (error) {
     return jsonError(error);
   }

@@ -18,7 +18,7 @@ function normalizeStableKey(value: string) {
     .replace(/^-+|-+$/g, '');
 }
 
-function leadHashFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>) {
+function leadHashFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>, sourceKey: string) {
   const email = extractText(raw, 'email', 'contato_email', 'email_cadastral');
   if (email) return `email:${email.toLowerCase()}`;
 
@@ -31,7 +31,7 @@ function leadHashFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>) {
   const company = extractText(raw, 'empresa_nome', 'nome_fantasia', 'razao_social', 'nome');
   if (company) return `fonte:${normalizeStableKey(company)}`;
 
-  return `unknown:${Date.now()}`;
+  return sourceKey;
 }
 
 function sourceKeyFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>) {
@@ -49,7 +49,7 @@ function sourceKeyFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>) {
   const company = extractText(raw, 'empresa_nome', 'nome_fantasia', 'razao_social', 'nome');
   if (company) return `${fonte}:${normalizeStableKey(company)}`;
 
-  return `${fonte}:unknown-${Date.now()}`;
+  throw new Error('Captured record must include a stable source key or company name.');
 }
 
 function extractText(input: Record<string, unknown>, ...keys: string[]): string | undefined {
@@ -107,13 +107,16 @@ export async function captureLeadsFromSourceDb(
 ): Promise<CaptureResult> {
   const input = data as Record<string, unknown>;
   const fonte = input.fonte as LeadCaptureFonte;
-  const records = input.records as Record<string, unknown>[];
+  const records = (input.records as Record<string, unknown>[] | undefined) ?? [];
+  const failReason = typeof input.fail_reason === 'string' && input.fail_reason.trim().length > 0
+    ? input.fail_reason.trim()
+    : null;
 
   if (!fonte || !['linkedin', 'cnpj_biz', 'google_maps', 'site'].includes(fonte)) {
     throw new Error('Invalid source type');
   }
 
-  if (!Array.isArray(records) || records.length === 0) {
+  if ((!Array.isArray(records) || records.length === 0) && !failReason) {
     throw new Error('Records array is required');
   }
 
@@ -121,6 +124,27 @@ export async function captureLeadsFromSourceDb(
   const runId = requirePersistedId(run, 'Source run');
 
   await updateSourceRunDb(runId, { status: 'processing', started_at: new Date().toISOString() });
+
+  if (failReason) {
+    await updateSourceRunDb(runId, {
+      status: 'failed',
+      total_records: records.length,
+      leads_created: 0,
+      duplicates: 0,
+      failed_records: records.length,
+      error: failReason,
+      completed_at: new Date().toISOString(),
+    });
+
+    return {
+      run: await getSourceRunDb(context, runId),
+      leads: [],
+      leads_created: 0,
+      duplicates: 0,
+      failed: records.length,
+      records: [],
+    };
+  }
 
   let leadsCreated = 0;
   let duplicates = 0;
@@ -131,7 +155,7 @@ export async function captureLeadsFromSourceDb(
   for (const raw of records) {
     try {
       const sourceKey = sourceKeyFor(fonte, raw);
-      const leadHash = leadHashFor(fonte, raw);
+      const leadHash = leadHashFor(fonte, raw, sourceKey);
 
       const existingLead = await findLeadByHashDb(context, leadHash);
 

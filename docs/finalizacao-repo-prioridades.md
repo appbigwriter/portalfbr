@@ -165,6 +165,25 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Gates desta execucao: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram; `npm.cmd test` executou 45 arquivos/161 testes no portal.
 - Revisao repo-wide curta: o backlog formal continua apontando o proximo foco para FBR-Leads `docs/stories/3.1.2.fbr-leads-scoring-icp-pipeline.md`; FBR-MKT nao tem gap funcional novo conhecido apos esta correcao.
 
+### Evidencia complementar registrada em 2026-05-19
+
+- Bridge `strategy.exported`: recorte direto/worker `src/lib/mkt/export.test.ts` + `src/app/api/proxy/mkt/worker/route.test.ts` passou dentro do recorte combinado MKT, mantendo envio configurado sem `skipped`.
+- Chat contextual: rota agora aceita `OPENROUTER_API_KEY` ou `OPENAI_API_KEY` para o caminho LLM e preserva fallback local e fallback de SDK text-stream no mesmo contrato SSE `delta/done`.
+- Arquitetura operacional MKT: `checkPersistentRateLimit` voltou a falhar fechado (`allowed: false`, `remaining: 0`, `unavailable: true`) quando o RPC Supabase esta indisponivel, evitando bypass do limitador persistente.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/mkt/security.test.ts src/lib/mkt/export.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx` passou com 36 testes.
+- Bloqueio concreto: `src/app/api/proxy/click/click-routes.test.ts` nao completa neste sandbox porque chamadas Supabase externas falham com `EACCES`; sem `.env.local`, o mesmo arquivo falha antes por `SUPABASE_URL` ausente. Isso bloqueia apenas a revalidacao Click real neste ambiente, nao o contrato MKT direto/worker.
+- Gates amplos atuais: `npm.cmd --workspace @fbr/portal run typecheck`, `npm.cmd --workspace @fbr/portal run lint` e `npm.cmd --workspace @fbr/portal test` seguem vermelhos por divida repo-wide fora deste patch, principalmente chamadas async nao aguardadas em Click/Leads/Sales/Social/Redacao, testes Supabase sem env/rede, teste de FinanceShell sem botao `Incluir Agente`, e 126 erros de lint espalhados por modulos.
+
+### Evidencia complementar registrada em 2026-05-19 - execucao atual
+
+- Bridge `strategy.exported`: recorte `src/lib/mkt/export.test.ts` + `src/app/api/proxy/mkt/worker/route.test.ts` passou com 11 testes, revalidando entrega direta, worker, endpoint configurado, retry e ausencia de `skipped` quando ha endpoint configurado/derivado.
+- Chat contextual: prompt, fallback local, digest operacional e manifesto PRD compacto incluem `nicho`, `budget_estimado`, `timeline_estimado` e fonte do briefing (`doc_path`) do diagnostico/estrategia, alem de estrategia, copy/captacao, calendario, roadmap, historico, sugestoes e flags.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx` passou com 24 testes; o recorte combinado `src/lib/mkt/export.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx` passou com 35 testes.
+- Arquitetura operacional MKT: `queue-status` agora diferencia jobs persistidos `pending` em `ready` vs `delayed` usando `next_attempt_at`, deixando backoff/retry observavel na API e na tela de agentes.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/lib/mkt/security.test.ts src/app/api/proxy/mkt/estrategias/[id]/status/route.test.ts src/app/api/proxy/mkt/worker/route.test.ts` passou com 22 testes.
+- Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida repo-wide em Click/Leads/Sales/Social/Redacao, headers async de portal-api, Redis env typing e nullability de workers/tests; nao houve erro novo nos arquivos MKT alterados nesta execucao.
+- Parcial/blocker: `npm.cmd --workspace @fbr/portal run typecheck` foi reexecutado e segue vermelho por divida repo-wide fora deste patch, principalmente promises nao aguardadas em Click/Leads/Sales, exports/tipos de Click, headers async em portal-api, tipos Social/Redis e worker nullability. O Click E2E Supabase permanece bloqueado pelo ambiente conforme evidencia anterior.
+
 ---
 
 ## 2. FBR-Leads
@@ -217,6 +236,13 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - `Blockers externos`: runs podem terminar como `failed` via `fail_reason`, sem fingir scraper/API live em ambiente nao configurado.
 - Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/store.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 11 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram.
 - Parcial: Story 3.1.1 esta pronta para review. Ainda restam scoring/ICP real, cadencia/deliverability, worker/scheduler e handoff E2E completo antes de marcar FBR-Leads como concluido.
+
+### Evidencia complementar registrada em 2026-05-19
+
+- `source-runs` persistido: `captureLeadsFromSourceDb` agora preserva `hash_deduplicacao` e `fontes_origem` em `leads_leads`, rejeita source keys instaveis baseadas em tempo, persiste linhas invalidas como source records com erro e suporta `fail_reason` como run terminal `failed`.
+- Rota: `GET /api/proxy/leads/source-runs?id=...` usa import estatico do caminho persistido para records e tem teste que falha se o runtime voltar a importar `@/lib/leads/store`.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/source-capture.test.ts src/lib/leads/store-db.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 10 testes; lint focado nos arquivos alterados passou.
+- Parcial/blocker: typecheck e testes antigos de `apps/portal/src/lib/leads/store.ts` seguem vermelhos por async/Supabase drift e env Supabase ausente; proximo foco de Leads deve alinhar consumidores/testes legados antes de scoring/ICP/cadencia.
 
 ---
 

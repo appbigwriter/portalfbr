@@ -21,6 +21,40 @@ const mocks = vi.hoisted(() => ({
     filters: Array<{ type: 'eq' | 'or'; column?: string; value?: unknown; expression?: string }>;
   }>,
   claimSucceeds: true,
+  clickAudit: [] as Array<{
+    dealId: string;
+    type: string;
+    metadata: Record<string, unknown>;
+  }>,
+}));
+
+vi.mock('@/lib/click/store', () => ({
+  contextFromHeaders: (headers: Headers, fallbackModuleSource = 'click') => ({
+    moduleSource: headers.get('x-module-source') ?? fallbackModuleSource,
+    role: (headers.get('x-user-role') ?? 'operator') === 'admin' ? 'admin' : 'operator',
+    userId: headers.get('x-user-id') ?? 'test-user',
+    workspaceId: headers.get('x-workspace-id') ?? headers.get('x-company-id') ?? 'test-company',
+  }),
+  resetClickStoreForTests: async () => {
+    mocks.clickAudit = [];
+  },
+  recordStrategyExportedEvent: async (
+    context: { moduleSource: string },
+    input: { event: 'strategy.exported'; data: { estrategia_id: string; exportado_por: string } },
+  ) => {
+    mocks.clickAudit.push({
+      dealId: input.data.estrategia_id,
+      type: 'cross_module_event',
+      metadata: {
+        event: input.event,
+        moduleSource: context.moduleSource,
+        exportadoPor: input.data.exportado_por,
+      },
+    });
+    return input;
+  },
+  listAudit: async (_context: unknown, dealId?: string | null) =>
+    mocks.clickAudit.filter((event) => !dealId || event.dealId === dealId),
 }));
 
 vi.mock('@/lib/supabase-admin', () => ({
@@ -264,12 +298,14 @@ describe('MKT worker export bridge contract', () => {
     mocks.uploads = [];
     mocks.selects = [];
     mocks.claimSucceeds = true;
+    mocks.clickAudit = [];
     delete process.env.MKT_CLICK_BRIDGE_URL;
     process.env.CRON_SECRET = 'test-secret';
   });
 
   afterEach(() => {
     delete process.env.CRON_SECRET;
+    delete process.env.MKT_CLICK_BRIDGE_URL;
     vi.restoreAllMocks();
   });
 
@@ -355,6 +391,52 @@ describe('MKT worker export bridge contract', () => {
     );
   });
 
+  it('honors configured MKT_CLICK_BRIDGE_URL while preserving the strategy.exported Click contract', async () => {
+    const configuredEndpoint = 'http://click.internal/api/proxy/click/events';
+    process.env.MKT_CLICK_BRIDGE_URL = configuredEndpoint;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url !== configuredEndpoint) {
+        throw new Error(`Unexpected bridge endpoint: ${url}`);
+      }
+
+      const { POST } = await import('@/app/api/proxy/click/events/route');
+      return POST(new Request(url, init));
+    });
+
+    const worker = await import('./route');
+    const response = await worker.POST(
+      new Request('http://localhost/api/proxy/mkt/worker', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-secret' },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ processed: 1, ids: ['job-export-1'] });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      configuredEndpoint,
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"event":"strategy.exported"'),
+      }),
+    );
+    expect(mocks.inserts).toEqual([]);
+    expect(mocks.clickAudit).toEqual([
+      expect.objectContaining({
+        dealId: estrategiaId,
+        type: 'cross_module_event',
+        metadata: expect.objectContaining({
+          event: 'strategy.exported',
+          moduleSource: 'fbr-mkt',
+          exportadoPor: userId,
+        }),
+      }),
+    ]);
+  });
+
   it('keeps a completed export observable and enqueues Click delivery retry when the bridge is unavailable', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('click unavailable', { status: 503 }));
 
@@ -391,6 +473,93 @@ describe('MKT worker export bridge contract', () => {
             previous_error: 'click unavailable',
             event: expect.objectContaining({ event: 'strategy.exported' }),
           }),
+        }),
+      }),
+    ]);
+  });
+
+  it('processes a configured retry delivery job through the Click event contract', async () => {
+    mocks.jobs[0] = {
+      id: 'job-click-retry-1',
+      empresa_id: empresaId,
+      estrategia_id: estrategiaId,
+      categoria: 'fbr_click_delivery',
+      status: 'pending',
+      tentativas: 1,
+      max_tentativas: 3,
+      next_attempt_at: '2026-05-14T09:59:55.000Z',
+      payload: {
+        export_id: 'export-1',
+        exportado_por: userId,
+        previous_error: 'click unavailable',
+        event: {
+          event: 'strategy.exported',
+          data: {
+            estrategia_id: estrategiaId,
+            nome: 'Estrategia Worker Export',
+            nicho: 'SaaS B2B',
+            documento_original: 'uploads/empresa/doc.pdf',
+            score_viabilidade: 82,
+            canais_sugeridos: ['linkedin'],
+            exportado_por: userId,
+          },
+        },
+      },
+    };
+
+    const expectedEndpoint = 'http://localhost/api/proxy/click/events';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url !== expectedEndpoint) {
+        throw new Error(`Unexpected bridge endpoint: ${url}`);
+      }
+
+      const { POST } = await import('@/app/api/proxy/click/events/route');
+      return POST(new Request(url, init));
+    });
+
+    const worker = await import('./route');
+    const response = await worker.POST(
+      new Request('http://localhost/api/proxy/mkt/worker', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-secret' },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ processed: 1, ids: ['job-click-retry-1'] });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expectedEndpoint,
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"event":"strategy.exported"'),
+      }),
+    );
+    expect(mocks.updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'processing', tentativas: 2 }),
+          filters: expect.arrayContaining([
+            { column: 'id', value: 'job-click-retry-1' },
+            { column: 'status', value: 'pending' },
+          ]),
+        }),
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'done', updated_at: expect.any(String) }),
+        }),
+      ]),
+    );
+    expect(mocks.clickAudit).toEqual([
+      expect.objectContaining({
+        dealId: estrategiaId,
+        type: 'cross_module_event',
+        metadata: expect.objectContaining({
+          event: 'strategy.exported',
+          moduleSource: 'fbr-mkt',
+          exportadoPor: userId,
         }),
       }),
     ]);

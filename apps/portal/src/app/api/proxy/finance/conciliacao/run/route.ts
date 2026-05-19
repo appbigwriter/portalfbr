@@ -7,7 +7,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json().catch(() => undefined);
-    const job = runReconciliation(context, body);
+    const job = await runReconciliation(context, body);
     return jsonSuccess({
       job_id: job.id,
       status: job.status,

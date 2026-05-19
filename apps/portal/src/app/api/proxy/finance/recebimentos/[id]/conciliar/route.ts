@@ -7,7 +7,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const { id } = await params;
-    return jsonSuccess(reconcileReceivable(context, id, await request.json()));
+    return jsonSuccess(await reconcileReceivable(context, id, await request.json()));
   } catch (error) {
     return jsonError(error);
   }

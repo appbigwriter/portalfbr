@@ -1,4 +1,4 @@
-import { resolveAllAlertas } from '@/lib/redacao/store';
+import { resolveAllAlertas } from '@/lib/redacao/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function PATCH(request: Request) {
@@ -6,8 +6,9 @@ export async function PATCH(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ resolved: resolveAllAlertas(context) });
+    return Response.json({ resolved: await resolveAllAlertas(context) });
   } catch (error) {
     return jsonError(error);
   }
 }
+

@@ -1,4 +1,4 @@
-import { getVideoFlowDashboardKpis, listConcepts, listProductions, listTemplates } from '@/lib/videoflow/store';
+import { getVideoFlowDashboardKpis, listConcepts, listProductions, listTemplates } from '@/lib/videoflow/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -9,11 +9,17 @@ export async function GET(request: Request) {
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
+    const [kpis, productionsResult, templates, concepts] = await Promise.all([
+      getVideoFlowDashboardKpis(context),
+      listProductions(context),
+      listTemplates(context),
+      listConcepts(context),
+    ]);
     return Response.json({
-      kpis: getVideoFlowDashboardKpis(context),
-      productions: listProductions(context, { page_size: 100 }).items,
-      templates: listTemplates(context),
-      concepts: listConcepts(context),
+      kpis,
+      productions: productionsResult.items,
+      templates,
+      concepts,
     });
   } catch (error) {
     return jsonError(error);

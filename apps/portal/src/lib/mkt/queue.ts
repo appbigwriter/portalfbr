@@ -125,29 +125,48 @@ export async function getJobsByEstrategia(estrategiaId: string, companyId?: stri
   return data.map((row) => convertToQueueJob(row as MktProcessingJob));
 }
 
-export type MktQueueStatus = Record<MktQueueName, { pending: number; processing: number; done: number; failed: number }>;
+export interface MktQueueStatusCounts {
+  pending: number;
+  ready: number;
+  delayed: number;
+  processing: number;
+  done: number;
+  failed: number;
+}
+
+export type MktQueueStatus = Record<MktQueueName, MktQueueStatusCounts>;
 
 export async function getQueueStatus(companyId?: string): Promise<MktQueueStatus> {
   const supabase = await getSupabaseClient();
-  let query = supabase.from('mkt_processing_jobs').select('categoria, status');
+  let query = supabase.from('mkt_processing_jobs').select('categoria, status, next_attempt_at');
   if (companyId) {
     query = query.eq('empresa_id', companyId);
   }
 
   const { data } = await query;
-  return buildQueueStatusFromRows((data as Array<{ categoria: MktJobCategory; status: MktJobStatus }> | null) ?? []);
+  return buildQueueStatusFromRows((data as Array<{ categoria: MktJobCategory; status: MktJobStatus; next_attempt_at?: string | null }> | null) ?? []);
 }
 
-export function buildQueueStatusFromRows(rows: Array<{ categoria: MktJobCategory; status: MktJobStatus }>): MktQueueStatus {
-  const status = {} as Record<MktQueueName, { pending: number; processing: number; done: number; failed: number }>;
+export function buildQueueStatusFromRows(
+  rows: Array<{ categoria: MktJobCategory; status: MktJobStatus; next_attempt_at?: string | null }>,
+  now = Date.now(),
+): MktQueueStatus {
+  const status = {} as Record<MktQueueName, MktQueueStatusCounts>;
   for (const name of MKT_QUEUE_NAMES) {
-    status[name] = { pending: 0, processing: 0, done: 0, failed: 0 };
+    status[name] = { pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 0 };
   }
 
   for (const row of rows) {
     const qname = getQueueForCategory(row.categoria);
     if (qname && status[qname] && status[qname][row.status] !== undefined) {
       status[qname][row.status]++;
+      if (row.status === 'pending') {
+        if (isMktJobReadyForProcessing({ next_attempt_at: row.next_attempt_at ?? null }, now)) {
+          status[qname].ready++;
+        } else {
+          status[qname].delayed++;
+        }
+      }
     }
   }
 

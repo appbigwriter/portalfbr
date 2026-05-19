@@ -6,7 +6,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const payable = processFinancialEvent(context, await request.json());
+    const payable = await processFinancialEvent(context, await request.json());
     return jsonSuccess(payable, { status: 201 });
   } catch (error) {
     return jsonError(error);

@@ -1,4 +1,4 @@
-import { getReviewPack } from '@/lib/design/store';
+import { getReviewPack } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../../../_shared';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -8,7 +8,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const variantId = new URL(request.url).searchParams.get('variant_id') ?? undefined;
-    return Response.json({ review: getReviewPack(context, id, variantId) });
+    return Response.json({ review: await getReviewPack(context, id, variantId) });
   } catch (error) {
     return jsonError(error);
   }

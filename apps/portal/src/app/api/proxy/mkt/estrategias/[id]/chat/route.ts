@@ -117,8 +117,15 @@ export async function POST(
     const systemPrompt = buildMktChatSystemPrompt(chatContext);
     await enqueueStrategyRefinementFromChat(id, context, chatContext, message.trim());
 
-    const apiKey = process.env.OPENROUTER_API_KEY || '';
-    const baseURL = process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1';
+    const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+    const openAiApiKey = process.env.OPENAI_API_KEY?.trim() ?? '';
+    const apiKey = openRouterApiKey || openAiApiKey;
+    const providerOptions = openRouterApiKey
+      ? { baseURL: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1' }
+      : (process.env.OPENAI_BASE_URL ? { baseURL: process.env.OPENAI_BASE_URL } : {});
+    const modelName = openRouterApiKey
+      ? process.env.OPENROUTER_MODEL || 'openai/gpt-4o'
+      : process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
     if (!apiKey.trim()) {
       const fallbackText = buildMktChatFallbackResponse({
@@ -140,10 +147,10 @@ export async function POST(
 
     const { createOpenAI } = await import('@ai-sdk/openai');
     const { streamText } = await import('ai');
-    const openai = createOpenAI({ apiKey, baseURL });
+    const openai = createOpenAI({ apiKey, ...providerOptions });
 
     const result = streamText({
-      model: openai(process.env.OPENROUTER_MODEL || 'openai/gpt-4o'),
+      model: openai(modelName),
       messages: [
         { role: 'system' as const, content: systemPrompt },
         ...contextWindow.map((item) => ({ role: item.role, content: item.conteudo })),
@@ -214,12 +221,12 @@ async function loadChatOperationalContext(
   }
 
   const [diagnostico, versoes, copy, leadMagnets, calendario, roadmap] = await Promise.all([
-    getDiagnosticoByEstrategia(estrategiaId, context),
-    listVersoes(estrategiaId, context),
-    listCopyByEstrategia(estrategiaId, context),
-    listLeadMagnetsByEstrategia(estrategiaId, context),
-    listCalendarByEstrategia(estrategiaId, context),
-    listRoadmapByEstrategia(estrategiaId, context),
+    await getDiagnosticoByEstrategia(estrategiaId, context),
+    await listVersoes(estrategiaId, context),
+    await listCopyByEstrategia(estrategiaId, context),
+    await listLeadMagnetsByEstrategia(estrategiaId, context),
+    await listCalendarByEstrategia(estrategiaId, context),
+    await listRoadmapByEstrategia(estrategiaId, context),
   ]);
 
   const operationalContext: CachedChatOperationalContext = {

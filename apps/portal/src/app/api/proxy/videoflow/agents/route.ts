@@ -1,4 +1,4 @@
-import { listAgents, listTemplates } from '@/lib/videoflow/store';
+import { listAgents, listTemplates } from '@/lib/videoflow/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -11,10 +11,10 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     if (url.searchParams.get('type') === 'templates') {
-      const templates = listTemplates(context);
+      const templates = await listTemplates(context);
       return Response.json({ templates });
     }
-    const agents = listAgents(context);
+    const agents = await listAgents(context);
     return Response.json({ agents });
   } catch (error) {
     return jsonError(error);

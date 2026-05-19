@@ -11,7 +11,9 @@ import type {
   ICP,
   EmailTemplate,
   LeadEtapa,
+  EmailCadencia,
 } from './types';
+import { calculateBestLeadScore } from './scoring';
 
 export interface LeadsRequestContext {
   companyId: string;
@@ -161,8 +163,15 @@ export async function createLeadDb(context: LeadsRequestContext, data: unknown):
     icp_id: input.icp_id as string | undefined,
     site_url: input.site_url as string | undefined,
     site_tecnologias: (input.site_tecnologias as string[]) || [],
+    site_pagespeed: input.site_pagespeed as number | undefined,
     site_https: input.site_https as boolean | undefined,
     site_blog_ativo: input.site_blog_ativo as boolean | undefined,
+    headline: input.headline as string | undefined,
+    ultima_atividade: input.ultima_atividade as string | undefined,
+    conexoes_comum: input.conexoes_comum as number | undefined,
+    hash_deduplicacao: input.hash_deduplicacao as string | undefined,
+    fontes_origem: (input.fontes_origem as string[]) || [],
+    created_by: context.userId,
     created_at: now(),
     updated_at: now(),
   };
@@ -307,11 +316,20 @@ export async function updateLeadStageDb(context: LeadsRequestContext, leadId: st
   return data as Lead;
 }
 
-export async function updateLeadScoreDb(context: LeadsRequestContext, leadId: string, score: number, scoreDetalhado?: object): Promise<Lead> {
+export async function updateLeadScoreDb(
+  context: LeadsRequestContext,
+  leadId: string,
+  score: number,
+  scoreDetalhado?: object,
+  icpId?: string | null,
+): Promise<Lead> {
   const supabase = createSupabaseServerClient();
   const update = { score, updated_at: now() };
   if (scoreDetalhado) {
     (update as Record<string, unknown>)['score_detalhado'] = scoreDetalhado;
+  }
+  if (icpId !== undefined) {
+    (update as Record<string, unknown>)['icp_id'] = icpId;
   }
 
   const { data, error } = await supabase.from('leads_leads').update(update).eq('id', leadId).eq('empresa_id', context.companyId).select().single();
@@ -321,6 +339,41 @@ export async function updateLeadScoreDb(context: LeadsRequestContext, leadId: st
   }
 
   return data as Lead;
+}
+
+export async function scoreLeadAgainstActiveIcpsDb(
+  context: LeadsRequestContext,
+  leadId: string,
+  options: { cadencias?: EmailCadencia[]; referenceDate?: Date } = {},
+): Promise<Lead> {
+  const lead = await getLeadDb(context, leadId);
+  const icps = await listICPsDb(context);
+  const best = calculateBestLeadScore(lead, icps, options);
+
+  if (!best) {
+    return updateLeadScoreDb(context, leadId, 0, {
+      rules: [],
+      bonus: [],
+      penalties: [],
+      icp_match: {
+        icp_id: null,
+        icp_nome: null,
+        confidence: 0,
+        matched: false,
+        excluded: false,
+        explanation: 'Nenhum ICP ativo encontrado para a empresa.',
+      },
+    }, null);
+  }
+
+  return updateLeadScoreDb(context, leadId, best.result.score, {
+    ...best.result.score_detalhado,
+    rules: best.result.rules,
+    bonus: best.result.bonus,
+    penalties: best.result.penalties,
+    icp_match: best.result.icp_match,
+    qualifies: best.result.qualifies,
+  }, best.result.icp_match.icp_id);
 }
 
 export async function listDomainsDb(context: LeadsRequestContext): Promise<Domain[]> {

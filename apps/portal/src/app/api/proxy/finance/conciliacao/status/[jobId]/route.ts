@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
 
   try {
     const { jobId } = await params;
-    const job = getReconciliationStatus(context, jobId);
+    const job = await getReconciliationStatus(context, jobId);
     return jsonSuccess(job);
   } catch (error) {
     return jsonError(error);

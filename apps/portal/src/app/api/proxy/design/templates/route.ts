@@ -1,4 +1,4 @@
-import { listTemplates } from '@/lib/design/store';
+import { listTemplates } from '@/lib/design/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ templates: listTemplates() });
+    return Response.json({ templates: await listTemplates() });
   } catch (error) {
     return jsonError(error);
   }

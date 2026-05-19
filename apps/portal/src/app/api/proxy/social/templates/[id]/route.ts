@@ -1,4 +1,4 @@
-import { softDeleteTemplate, updateTemplate } from '@/lib/social/store';
+import { softDeleteTemplate, updateTemplate } from '@/lib/social/store-db';
 import { contextOrResponse, jsonError } from '../../_shared';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {

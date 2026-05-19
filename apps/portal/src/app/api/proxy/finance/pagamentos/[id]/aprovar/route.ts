@@ -7,7 +7,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const { id } = await params;
-    return jsonSuccess(approvePayable(context, id, await request.json()));
+    return jsonSuccess(await approvePayable(context, id, await request.json()));
   } catch (error) {
     return jsonError(error);
   }
