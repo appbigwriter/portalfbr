@@ -32,6 +32,7 @@ export interface VideoFlowPortalDashboardPayload {
 
 export async function getVideoFlowDashboardFromPortal(): Promise<VideoFlowPortalDashboardPayload> {
   const url = await getInternalApiUrl('/api/proxy/videoflow/dashboard');
-  const response = await fetch(url, { headers: buildProxyHeaders() });
+  const headers = await buildProxyHeaders();
+  const response = await fetch(url, { headers });
   return readJson<VideoFlowPortalDashboardPayload>(response);
 }

@@ -50,5 +50,14 @@ export default function RedacaoPage() {
     );
   }
 
+  if (!kpis) {
+    return (
+      <div className="page-error-container">
+        <p>Erro ao carregar dashboard</p>
+        <button onClick={() => window.location.reload()}>Tentar novamente</button>
+      </div>
+    );
+  }
+
   return <RedacaoShell kpis={kpis} />;
 }

@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { getDashboardSnapshot, getSocialTestCompanyIds } from '@/lib/social/store';
 import { SocialDashboard } from './SocialDashboard';
 
-function renderDashboard() {
+async function renderDashboard() {
   const { alpha, user } = getSocialTestCompanyIds();
-  const dashboard = getDashboardSnapshot({ companyId: alpha, moduleSource: 'fbr-portal', userId: user, role: 'admin' });
+  const dashboard = await getDashboardSnapshot({ companyId: alpha, moduleSource: 'fbr-portal', userId: user, role: 'admin' });
   return render(<SocialDashboard initialDashboard={dashboard} />);
 }
 
 describe('SocialDashboard', () => {
-  it('renders hero KPIs and all eight supported networks', () => {
-    renderDashboard();
+  it('renders hero KPIs and all eight supported networks', async () => {
+    await renderDashboard();
 
     expect(screen.getByRole('heading', { name: /Visual production governada por formatos reais/i })).toBeInTheDocument();
     expect(screen.getByText('Jobs hoje')).toBeInTheDocument();
@@ -22,8 +22,8 @@ describe('SocialDashboard', () => {
     });
   });
 
-  it('opens AgentPicker with Social tags and hides unrelated agents by default filter', () => {
-    renderDashboard();
+  it('opens AgentPicker with Social tags and hides unrelated agents by default filter', async () => {
+    await renderDashboard();
 
     fireEvent.click(screen.getByRole('button', { name: 'Incluir Agente' }));
     const dialog = screen.getByRole('dialog', { name: 'Incluir Agente' });
@@ -35,8 +35,8 @@ describe('SocialDashboard', () => {
     expect(within(dialog).queryByText('Suporte IA')).not.toBeInTheDocument();
   });
 
-  it('renders the eight-step pipeline', () => {
-    renderDashboard();
+  it('renders the eight-step pipeline', async () => {
+    await renderDashboard();
 
     expect(screen.getByText('8 passos da producao ate o storage')).toBeInTheDocument();
     ['Recebimento', 'Brand Kit', 'Templates', 'Assets', 'Composicao HTML/CSS', 'Render', 'Quality Check', 'Storage + ZIP'].forEach((step) => {
@@ -44,8 +44,8 @@ describe('SocialDashboard', () => {
     });
   });
 
-  it('shows the selected job package preview in the side panel', () => {
-    renderDashboard();
+  it('shows the selected job package preview in the side panel', async () => {
+    await renderDashboard();
 
     expect(screen.getByText('ZIP package')).toBeInTheDocument();
     expect(screen.getByText(/_social\.zip$/i)).toBeInTheDocument();

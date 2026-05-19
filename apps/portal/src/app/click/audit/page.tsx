@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: 'Audit Log | FBR-Click' };
 
 export default async function AuditPage() {
   const context = await getClickPageContext();
-  return <AuditShell history={listAudit(context)} />;
+  return <AuditShell history={await listAudit(context)} />;
 }

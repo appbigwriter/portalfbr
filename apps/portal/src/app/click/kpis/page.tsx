@@ -7,5 +7,6 @@ export const metadata: Metadata = { title: 'KPIs & Metricas | FBR-Click' };
 
 export default async function KpiPage() {
   const context = await getClickPageContext();
-  return <KpiShell kpis={getKpis(context)} deals={listDeals(context)} />;
+  const [kpis, deals] = await Promise.all([getKpis(context), listDeals(context)]);
+  return <KpiShell kpis={kpis} deals={deals} />;
 }

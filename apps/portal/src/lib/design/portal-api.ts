@@ -32,6 +32,7 @@ export interface DesignPortalDashboardPayload {
 
 export async function getDesignDashboardFromPortal(): Promise<DesignPortalDashboardPayload> {
   const url = await getInternalApiUrl('/api/proxy/design/dashboard');
-  const response = await fetch(url, { headers: buildProxyHeaders() });
+  const headers = await buildProxyHeaders();
+  const response = await fetch(url, { headers });
   return readJson<DesignPortalDashboardPayload>(response);
 }

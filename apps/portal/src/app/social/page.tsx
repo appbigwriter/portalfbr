@@ -50,5 +50,14 @@ export default function SocialPage() {
     );
   }
 
+  if (!dashboard) {
+    return (
+      <div className="page-error-container">
+        <p>Erro ao carregar dashboard</p>
+        <button onClick={() => window.location.reload()}>Tentar novamente</button>
+      </div>
+    );
+  }
+
   return <SocialDashboard initialDashboard={dashboard} />;
 }

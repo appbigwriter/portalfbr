@@ -61,8 +61,8 @@ describe('social store', () => {
     expect(cache.find((item) => item.id === 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1')?.stale).toBe(true);
   });
 
-  it('creates jobs with queue metadata and keeps quality checks aligned to artefacts', () => {
-    const job = createJob(context, {
+  it('creates jobs with queue metadata and keeps quality checks aligned to artefacts', async () => {
+    const job = await createJob(context, {
       product_name: 'Novo Produto',
       brand_kit_id: 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
       content_type: 'promo',
@@ -96,8 +96,8 @@ describe('social store', () => {
     expect(versions.some((item) => item.version === 2 && item.active === false)).toBe(true);
   });
 
-  it('builds dashboard snapshots with package preview and agent feed', () => {
-    const dashboard = getDashboardSnapshot(context);
+  it('builds dashboard snapshots with package preview and agent feed', async () => {
+    const dashboard = await getDashboardSnapshot(context);
 
     expect(dashboard.kpis.redes_ativas).toBeGreaterThan(1);
     expect(dashboard.package_preview).toBeDefined();

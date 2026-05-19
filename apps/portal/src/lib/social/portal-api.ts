@@ -25,7 +25,8 @@ async function buildProxyHeaders() {
 
 export async function getSocialDashboardFromPortal(): Promise<SocialDashboardSnapshot> {
   const url = await getInternalApiUrl('/api/proxy/social/dashboard');
-  const response = await fetch(url, { headers: buildProxyHeaders() });
-  const body = readJson<{ dashboard: SocialDashboardSnapshot }>(response);
-  return body.then(data => data.dashboard);
+  const headers = await buildProxyHeaders();
+  const response = await fetch(url, { headers });
+  const body = await readJson<{ dashboard: SocialDashboardSnapshot }>(response);
+  return body.dashboard;
 }
