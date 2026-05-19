@@ -11,6 +11,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ age
   }
 
   const { agentId } = await params;
-  const result = triggerAgent(context, dealId, agentId);
+  const result = await triggerAgent(context, dealId, agentId);
   return Response.json(result.body, { status: result.status });
 }

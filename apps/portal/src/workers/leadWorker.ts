@@ -27,7 +27,7 @@ async function processLead(job: Job) {
 
   // Webhook Handoff para o CRM FBR-Click!
   try {
-    const response = await fetch('http://localhost:3000/api/click/deals', {
+    const response = await fetch('http://localhost:3000/api/proxy/click/deals', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

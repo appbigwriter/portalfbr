@@ -6,7 +6,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (context instanceof Response) return context;
 
   const { id } = await params;
-  const tasks = listTasks(context, id);
+  const tasks = await listTasks(context, id);
   if (!tasks) {
     return Response.json({ code: 'DEAL_NOT_FOUND', message: 'Deal not found.' }, { status: 404 });
   }
@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const { id } = await params;
-    const task = upsertTask(context, id, await request.json());
+    const task = await upsertTask(context, id, await request.json());
     if (!task) {
       return Response.json({ code: 'DEAL_NOT_FOUND', message: 'Deal not found.' }, { status: 404 });
     }

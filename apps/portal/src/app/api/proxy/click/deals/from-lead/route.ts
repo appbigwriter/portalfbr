@@ -6,7 +6,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const result = createDealFromLead(context, await request.json());
+    const result = await createDealFromLead(context, await request.json());
     return Response.json({ deal: result.deal, created: result.created }, { status: result.created ? 201 : 200 });
   } catch (error) {
     return jsonError(error);

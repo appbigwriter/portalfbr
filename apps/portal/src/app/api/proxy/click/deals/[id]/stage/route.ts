@@ -7,7 +7,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const { id } = await params;
-    const deal = moveDealStage(context, id, await request.json());
+    const deal = await moveDealStage(context, id, await request.json());
     if (!deal) {
       return Response.json({ code: 'DEAL_NOT_FOUND', message: 'Deal not found.' }, { status: 404 });
     }

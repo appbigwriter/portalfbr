@@ -6,7 +6,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const event = recordStrategyExportedEvent(context, await request.json());
+    const event = await recordStrategyExportedEvent(context, await request.json());
     return Response.json({ accepted: true, event: event.event }, { status: 202 });
   } catch (error) {
     return jsonError(error);

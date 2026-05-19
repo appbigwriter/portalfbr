@@ -6,7 +6,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (context instanceof Response) return context;
 
   const { id } = await params;
-  const deal = getDeal(context, id);
+  const deal = await getDeal(context, id);
   if (!deal) {
     return Response.json({ code: 'DEAL_NOT_FOUND', message: 'Deal not found.' }, { status: 404 });
   }

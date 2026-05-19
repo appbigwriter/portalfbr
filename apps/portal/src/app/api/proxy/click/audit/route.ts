@@ -6,5 +6,5 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   const dealId = new URL(request.url).searchParams.get('deal_id');
-  return Response.json({ audit: listAudit(context, dealId) });
+  return Response.json({ audit: await listAudit(context, dealId) });
 }
