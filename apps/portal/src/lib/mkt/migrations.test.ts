@@ -29,6 +29,14 @@ describe('MKT database migrations', () => {
     expect(sql).toContain('mkt_processing_jobs(status, next_attempt_at)');
   });
 
+  it('allows report output generation to run as a persisted MKT job category', () => {
+    const sql = readMigration('20260519000006_allow_mkt_report_outputs_jobs.sql');
+
+    expect(sql).toContain('drop constraint if exists mkt_processing_jobs_categoria_check');
+    expect(sql).toContain('add constraint mkt_processing_jobs_categoria_check');
+    expect(sql).toContain("'report_outputs'");
+  });
+
   it('defines a persistent chat context cache with expiration for PRD chat sessions', () => {
     const sql = readMigration('20260514000002_create_mkt_chat_context_cache.sql');
 

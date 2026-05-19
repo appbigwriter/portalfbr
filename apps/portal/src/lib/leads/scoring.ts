@@ -63,7 +63,7 @@ const RULES: Array<{ id: LeadScoreRuleId; label: string; max: number; source: st
 ];
 
 const FREE_EMAIL_DOMAINS = new Set(['gmail.com', 'hotmail.com', 'yahoo.com', 'outlook.com', 'icloud.com', 'bol.com.br', 'uol.com.br']);
-const RELATED_SECTORS = [
+const RELATED_SECTORS: Array<readonly [string, string]> = [
   ['desenvolvimento de software', 'consultoria em ti'],
   ['agencia de publicidade', 'marketing digital'],
   ['advertising', 'marketing digital'],

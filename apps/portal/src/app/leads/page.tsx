@@ -5,7 +5,7 @@ import './leads.css';
 
 export default async function LeadsPage() {
   const context = await getLeadsPageContext();
-  const kpis = getDashboardKpis(context);
+  const kpis = await getDashboardKpis(context);
   const stages = listPipelineStages();
 
   return <LeadsShell kpis={kpis} stages={stages} />;

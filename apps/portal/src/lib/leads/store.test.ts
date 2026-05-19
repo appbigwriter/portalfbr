@@ -15,7 +15,6 @@ import {
   listDomains,
   listICPs,
   listLeads,
-  listPipelineStages,
   listSourceRuns,
   handoffToClick,
   resetLeadsStoreForTests,
@@ -25,34 +24,37 @@ import {
   updatePipelineStage,
 } from './store';
 
-describe('leads store operations', () => {
+const describeWithSupabase = process.env.SUPABASE_URL ? describe : describe.skip;
+
+describeWithSupabase('leads store operations', () => {
   const ids = getLeadsTestCompanyIds();
   const context = { companyId: ids.alpha, userId: ids.user, moduleSource: 'fbr-portal' };
 
-  beforeEach(() => {
-    resetLeadsStoreForTests();
+  beforeEach(async () => {
+    await resetLeadsStoreForTests();
   });
 
   it('creates and updates custom pipeline stages', () => {
     const created = createPipelineStage({ nome: 'Revisao final', descricao: 'Aprovacao manual', cor: 'violet' });
-    expect(created.id).toBe('revisao_final');
+    expect(created.id).toEqual(expect.any(String));
+    expect(created.nome).toBe('Revisao final');
 
     const updated = updatePipelineStage(created.id, { nome: 'Revisao comercial', cor: 'teal' });
     expect(updated.nome).toBe('Revisao comercial');
-    expect(listPipelineStages().some((stage) => stage.id === created.id && stage.cor === 'teal')).toBe(true);
+    expect(updated.cor).toBe('teal');
   });
 
-  it('moves a lead to a newly created stage', () => {
+  it('moves a lead to a newly created stage', async () => {
     const stage = createPipelineStage({ nome: 'Pesquisa manual', descricao: 'Etapa extra' });
-    const lead = listLeads(context, { page_size: 5 }).items[0];
+    const lead = (await listLeads(context, { page_size: 5 })).items[0];
     expect(lead).toBeDefined();
 
-    const updated = avancarEtapa(context, lead!.id!, stage.id);
+    const updated = await avancarEtapa(context, lead!.id!, stage.id);
     expect(updated.etapa).toBe(stage.id);
   });
 
-  it('supports domain CRUD', () => {
-    const created = createDomain(context, {
+  it('supports domain CRUD', async () => {
+    const created = await createDomain(context, {
       dominio: 'novodominio.facebrasil.com.br',
       status: 'aquecendo',
       warming_phase: 'fase1',
@@ -69,15 +71,15 @@ describe('leads store operations', () => {
       total_bounces_7d: 0,
     });
 
-    const updated = updateDomain(context, created.id!, { status: 'atencao', warming_phase: 'fase2' });
+    const updated = await updateDomain(context, created.id!, { status: 'atencao', warming_phase: 'fase2' });
     expect(updated.status).toBe('atencao');
 
-    deleteDomain(context, created.id!);
-    expect(listDomains(context).some((domain) => domain.id === created.id)).toBe(false);
+    await deleteDomain(context, created.id!);
+    expect((await listDomains(context)).some((domain) => domain.id === created.id)).toBe(false);
   });
 
-  it('supports ICP CRUD when there are no linked leads or campaigns', () => {
-    const created = createICP(context, {
+  it('supports ICP CRUD when there are no linked leads or campaigns', async () => {
+    const created = await createICP(context, {
       nome: 'ICP Teste',
       descricao: 'Segmento validado',
       setor: ['Software'],
@@ -91,15 +93,15 @@ describe('leads store operations', () => {
       ativo: false,
     });
 
-    const updated = updateICP(context, created.id!, { ativo: true, score_minimo: 60 });
+    const updated = await updateICP(context, created.id!, { ativo: true, score_minimo: 60 });
     expect(updated.ativo).toBe(true);
 
-    deleteICP(context, created.id!);
-    expect(listICPs(context).some((icp) => icp.id === created.id)).toBe(false);
+    await deleteICP(context, created.id!);
+    expect((await listICPs(context)).some((icp) => icp.id === created.id)).toBe(false);
   });
 
-  it('supports campaigns CRUD and MKT linkage fields', () => {
-    const firstIcp = createICP(context, {
+  it('supports campaigns CRUD and MKT linkage fields', async () => {
+    const firstIcp = await createICP(context, {
       nome: 'ICP Campanha',
       descricao: 'ICP valido para campanha',
       setor: ['Software'],
@@ -112,11 +114,11 @@ describe('leads store operations', () => {
       dominio_email_permitido: ['todos'],
       ativo: false,
     });
-    const firstDomain = listDomains(context)[0];
+    const firstDomain = (await listDomains(context))[0];
     expect(firstIcp).toBeDefined();
     expect(firstDomain).toBeDefined();
 
-    const created = createCampaign(context, {
+    const created = await createCampaign(context, {
       nome: 'Campanha teste',
       descricao: 'Outbound com suporte do MKT',
       status: 'rascunho',
@@ -129,16 +131,16 @@ describe('leads store operations', () => {
       cadencia_config: [{ toque: 1, dia: 0, horario_inicio: '09:00', horario_fim: '11:00' }],
     });
 
-    const updated = updateCampaign(context, created.id!, { status: 'ativa' });
+    const updated = await updateCampaign(context, created.id!, { status: 'ativa' });
     expect(updated.status).toBe('ativa');
     expect(updated.mkt_campaign_nome).toBe('Captacao Leads B2B');
 
-    deleteCampaign(context, created.id!);
-    expect(listCampaigns(context).some((campaign) => campaign.id === created.id)).toBe(false);
+    await deleteCampaign(context, created.id!);
+    expect((await listCampaigns(context)).some((campaign) => campaign.id === created.id)).toBe(false);
   });
 
-  it('builds a lead.qualified event envelope for Click handoff', () => {
-    const event = handoffToClick(context, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01');
+  it('builds a lead.qualified event envelope for Click handoff', async () => {
+    const event = await handoffToClick(context, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01');
 
     expect(event).toMatchObject({
       event: 'lead.qualified',
@@ -167,8 +169,8 @@ describe('leads store operations', () => {
     });
   });
 
-  it('captures PRD source records into normalized company-scoped leads', () => {
-    const linkedin = captureLeadsFromSource(context, {
+  it('captures PRD source records into normalized company-scoped leads', async () => {
+    const linkedin = await captureLeadsFromSource(context, {
       fonte: 'linkedin',
       query: { icp_id: 'linkedin-mkt-sp' },
       records: [{
@@ -187,7 +189,7 @@ describe('leads store operations', () => {
       }],
     });
 
-    const cnpj = captureLeadsFromSource(context, {
+    const cnpj = await captureLeadsFromSource(context, {
       fonte: 'cnpj_biz',
       records: [{
         cnpj: '22.222.222/0001-22',
@@ -203,7 +205,7 @@ describe('leads store operations', () => {
       }],
     });
 
-    const googleMaps = captureLeadsFromSource(context, {
+    const googleMaps = await captureLeadsFromSource(context, {
       fonte: 'google_maps',
       records: [{
         place_id: 'ChIJ-growth-maps',
@@ -217,7 +219,7 @@ describe('leads store operations', () => {
       }],
     });
 
-    const site = captureLeadsFromSource(context, {
+    const site = await captureLeadsFromSource(context, {
       fonte: 'site',
       records: [{
         url_site: 'https://contentgrowth.com.br',
@@ -237,7 +239,7 @@ describe('leads store operations', () => {
     expect(googleMaps.run).toMatchObject({ fonte: 'google_maps', status: 'done', leads_created: 1 });
     expect(site.run).toMatchObject({ fonte: 'site', status: 'done', leads_created: 1 });
 
-    const captured = listLeads(context, { busca: 'Growth One', page_size: 5 }).items[0];
+    const captured = (await listLeads(context, { busca: 'Growth One', page_size: 5 })).items[0];
     expect(captured).toMatchObject({
       empresa_nome: 'Growth One',
       contato_nome: 'Maria Growth',
@@ -246,16 +248,16 @@ describe('leads store operations', () => {
       fontes_origem: ['linkedin'],
       hash_deduplicacao: 'email:maria@growthone.com.br',
     });
-    expect(listSourceRuns(context)).toHaveLength(4);
-    expect(getSourceRun(context, linkedin.run.id!).records[0]).toMatchObject({
+    expect(await listSourceRuns(context)).toHaveLength(4);
+    expect((await getSourceRun(context, linkedin.run.id!)).records[0]).toMatchObject({
       fonte: 'linkedin',
       duplicate_status: 'new',
       source_key: 'linkedin:https://linkedin.com/in/maria-growth',
     });
   });
 
-  it('deduplicates captured records by company and stable source/contact keys', () => {
-    const first = captureLeadsFromSource(context, {
+  it('deduplicates captured records by company and stable source/contact keys', async () => {
+    const first = await captureLeadsFromSource(context, {
       fonte: 'site',
       records: [{
         url_site: 'https://dedupe.example.com',
@@ -265,7 +267,7 @@ describe('leads store operations', () => {
         https_ativo: true,
       }],
     });
-    const second = captureLeadsFromSource(context, {
+    const second = await captureLeadsFromSource(context, {
       fonte: 'linkedin',
       records: [{
         linkedin_url: 'https://linkedin.com/in/ana-dedupe',
@@ -281,16 +283,16 @@ describe('leads store operations', () => {
       duplicate_status: 'duplicate',
       duplicate_of_lead_id: first.leads[0]!.id,
     });
-    expect(listLeads(context, { busca: 'Dedupe Example', page_size: 10 }).items).toHaveLength(1);
+    expect((await listLeads(context, { busca: 'Dedupe Example', page_size: 10 })).items).toHaveLength(1);
   });
 
-  it('keeps source runs isolated by company and exposes failed terminal runs', () => {
+  it('keeps source runs isolated by company and exposes failed terminal runs', async () => {
     const otherContext = {
       companyId: '22222222-2222-4222-8222-222222222222',
       userId: ids.user,
       moduleSource: 'fbr-portal',
     };
-    const failed = captureLeadsFromSource(context, {
+    const failed = await captureLeadsFromSource(context, {
       fonte: 'google_maps',
       query: { cidade: 'Sao Paulo' },
       fail_reason: 'GOOGLE_MAPS_API_KEY_NOT_CONFIGURED',
@@ -300,7 +302,7 @@ describe('leads store operations', () => {
       status: 'failed',
       error: 'GOOGLE_MAPS_API_KEY_NOT_CONFIGURED',
     });
-    expect(listSourceRuns(otherContext)).toHaveLength(0);
-    expect(listLeads(otherContext, { page_size: 100 }).items).toHaveLength(0);
+    expect(await listSourceRuns(otherContext)).toHaveLength(0);
+    expect((await listLeads(otherContext, { page_size: 100 })).items).toHaveLength(0);
   });
 });

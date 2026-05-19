@@ -53,6 +53,26 @@ describe('MKT SSE fallbacks', () => {
     );
   });
 
+  it('derives report output jobs as persisted Estrategista Bot operational state', () => {
+    const event = deriveSseEventFromJobs([
+      {
+        ...baseJob,
+        categoria: 'report_outputs',
+        status: 'processing',
+        updated_at: '2026-05-13T10:03:00.000Z',
+      },
+    ]);
+
+    expect(event).toEqual(
+      expect.objectContaining({
+        stage: 'geracao',
+        progress: 85,
+        agent: 'estrategista_bot',
+        message: 'Gerando outputs operacionais do report.',
+      }),
+    );
+  });
+
   it('uses terminal lifecycle timestamps when persisted updated_at is stale', () => {
     const event = deriveSseEventFromJobs([
       {

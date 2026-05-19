@@ -5,7 +5,7 @@ import '../leads.css';
 
 export default async function LeadsPipelinePage() {
   const context = await getLeadsPageContext();
-  const leads = listLeads(context, { page_size: 100 }).items;
+  const leads = (await listLeads(context, { page_size: 100 })).items;
   const stages = listPipelineStages();
 
   return <LeadsPipeline initialLeads={leads} initialStages={stages} />;

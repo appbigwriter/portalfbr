@@ -783,11 +783,7 @@ async function resolveUuids(context: LeadsRequestContext) {
     const realUsers = usersData?.users || [];
     const exists = realUsers.some(u => u.id === userId);
     if (!exists) {
-      if (realUsers.length > 0) {
-        userId = realUsers[0].id;
-      } else {
-        userId = USER_SYSTEM;
-      }
+      userId = realUsers[0]?.id ?? USER_SYSTEM;
     }
   } catch {
     userId = USER_SYSTEM;
@@ -954,7 +950,7 @@ export async function resetLeadsStoreForTests() {
     const res = await supabase.from('leads_agents').insert(
       initialAgents.map(x => ({
         ...x,
-        id: `a1111111-1111-4111-8111-${x.id.replace('a', '').padStart(12, '0')}`
+        id: `a1111111-1111-4111-8111-${String(x.id ?? 'a0').replace('a', '').padStart(12, '0')}`
       }))
     );
     if (res.error) throw new Error("seed agents: " + res.error.message);
@@ -967,7 +963,7 @@ export async function resetLeadsStoreForTests() {
     const res = await supabase.from('leads_email_templates').insert(
       initialEmailTemplates.map(x => ({
         ...toEmailTemplateDb(x),
-        id: `7e300000-0000-0000-0000-${x.id.replace('tpl', '').padStart(12, '0')}`
+        id: `7e300000-0000-0000-0000-${String(x.id ?? 'tpl0').replace('tpl', '').padStart(12, '0')}`
       }))
     );
     if (res.error) throw new Error("seed templates: " + res.error.message);
@@ -980,7 +976,7 @@ export async function resetLeadsStoreForTests() {
     const res = await supabase.from('leads_email_cadencias').insert(
       initialEmailCadencias.map(x => ({
         ...toEmailCadenciaDb(x),
-        id: `ec000000-0000-0000-0000-${x.id.replace('ec', '').padStart(12, '0')}`
+        id: `ec000000-0000-0000-0000-${String(x.id ?? 'ec0').replace('ec', '').padStart(12, '0')}`
       }))
     );
     if (res.error) throw new Error("seed cadences: " + res.error.message);
@@ -989,7 +985,7 @@ export async function resetLeadsStoreForTests() {
     const res = await supabase.from('leads_agent_logs').insert(
       initialAgentLogs.map(x => ({
         ...x,
-        id: `10900000-0000-0000-0000-${x.id.replace('log', '').padStart(12, '0')}`
+        id: `10900000-0000-0000-0000-${String(x.id ?? 'log0').replace('log', '').padStart(12, '0')}`
       }))
     );
     if (res.error) throw new Error("seed logs: " + res.error.message);
@@ -998,7 +994,7 @@ export async function resetLeadsStoreForTests() {
     const res = await supabase.from('leads_reports').insert(
       initialReports.map(x => ({
         ...x,
-        id: `12e90000-0000-0000-0000-${x.id.replace('rpt', '').padStart(12, '0')}`
+        id: `12e90000-0000-0000-0000-${String(x.id ?? 'rpt0').replace('rpt', '').padStart(12, '0')}`
       }))
     );
     if (res.error) throw new Error("seed reports: " + res.error.message);

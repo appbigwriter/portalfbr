@@ -5,8 +5,8 @@ import '../leads.css';
 
 export default async function LeadsAgentsPage() {
   const context = await getLeadsPageContext();
-  const agents = listAgents();
-  const agentLogs = listAgentLogs(50);
+  const agents = await listAgents();
+  const agentLogs = await listAgentLogs(50);
 
   return <LeadsAgents agents={agents} agentLogs={agentLogs} companyId={context.companyId} />;
 }

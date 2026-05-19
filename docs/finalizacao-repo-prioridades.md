@@ -184,6 +184,23 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida repo-wide em Click/Leads/Sales/Social/Redacao, headers async de portal-api, Redis env typing e nullability de workers/tests; nao houve erro novo nos arquivos MKT alterados nesta execucao.
 - Parcial/blocker: `npm.cmd --workspace @fbr/portal run typecheck` foi reexecutado e segue vermelho por divida repo-wide fora deste patch, principalmente promises nao aguardadas em Click/Leads/Sales, exports/tipos de Click, headers async em portal-api, tipos Social/Redis e worker nullability. O Click E2E Supabase permanece bloqueado pelo ambiente conforme evidencia anterior.
 
+### Evidencia complementar registrada em 2026-05-19 - execucao atual 2
+
+- Bridge `strategy.exported`: recorte `src/lib/mkt/export.test.ts` + `src/app/api/proxy/mkt/worker/route.test.ts` + `src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts` passou dentro do recorte combinado, revalidando envio configurado sem `skipped`.
+- Chat contextual: recorte `src/lib/mkt/chat.test.ts` + `src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts` + `src/app/mkt/_components/ChatSidebar.test.tsx` passou dentro do recorte combinado, mantendo manifesto PRD, contexto diagnostico/estrategia/copy/calendario/roadmap e SSE `delta/done`.
+- Arquitetura operacional MKT: `POST /api/proxy/mkt/estrategias/{id}/report-outputs` deixou de executar geracao async no processo da request; agora usa rate limit persistente, enfileira `report_outputs` em `mkt_processing_jobs`, o worker processa a categoria, persiste outputs na versao e SSE expoe o job como estado do `estrategista_bot`.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/lib/mkt/migrations.test.ts src/app/api/proxy/mkt/estrategias/[id]/report-outputs/route.test.ts src/app/api/proxy/mkt/worker/route.test.ts` passou com 25 testes; recorte combinado bridge/chat/runtime passou com 55 testes.
+- Lint focado: `npx.cmd eslint` nos arquivos alterados desta execucao passou.
+- Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida repo-wide fora deste patch em Click/Leads/Sales/Social/Redacao, portal-api headers async, Redis env typing e Click context export drift; nao houve erro apontando para os arquivos MKT alterados nesta execucao.
+
+### Evidencia complementar registrada em 2026-05-19 - execucao atual 3
+
+- Bridge `strategy.exported`: recorte direto/worker/contrato Click audit passou novamente dentro do recorte combinado, mantendo envio configurado sem `skipped`.
+- Chat contextual: recorte `chat.test.ts`, rota `/chat` e `ChatSidebar` passou com 24 testes, mantendo diagnostico + estrategia + copy/captacao + calendario + roadmap + historico e SSE `delta/done`.
+- Arquitetura operacional MKT: topologia `queue-status` agora inclui `mkt:onboarding`, alinhando o sexto slot de agente exibido na tela de agentes a um estado operacional observavel. Nao foi criada categoria/worker de onboarding porque o PRD define o slot, mas nao um processor BullMQ dedicado.
+- Evidencia de teste: recorte combinado MKT passou com 55 testes; `src/lib/mkt/queue.test.ts` passou com 3 testes; `npx.cmd eslint apps/portal/src/lib/mkt/queue.ts apps/portal/src/lib/mkt/queue.test.ts` passou.
+- Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida repo-wide fora deste patch em Sidebar, Click, Sales, Redacao, Social, portal-api headers async, Redis env typing e workers/tests legados; nao houve erro apontando para `src/lib/mkt/queue.ts`.
+
 ---
 
 ## 2. FBR-Leads
@@ -243,6 +260,14 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Rota: `GET /api/proxy/leads/source-runs?id=...` usa import estatico do caminho persistido para records e tem teste que falha se o runtime voltar a importar `@/lib/leads/store`.
 - Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/source-capture.test.ts src/lib/leads/store-db.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 10 testes; lint focado nos arquivos alterados passou.
 - Parcial/blocker: typecheck e testes antigos de `apps/portal/src/lib/leads/store.ts` seguem vermelhos por async/Supabase drift e env Supabase ausente; proximo foco de Leads deve alinhar consumidores/testes legados antes de scoring/ICP/cadencia.
+
+### Evidencia complementar registrada em 2026-05-19 - execucao atual
+
+- Consumidores Leads: paginas server-side de dashboard, pipeline, agentes, campanhas, dominios, ICP e relatorios agora aguardam os helpers persistidos async antes de renderizar, removendo o drift de contrato no typecheck.
+- Scoring/store legado: `scoring.ts` teve nullability ajustada para os pares de setores relacionados; `store.ts` teve guards para usuario/ids opcionais no reset/seed persistido; `store.test.ts` passou a aguardar operacoes async e a pular testes Supabase-backed quando `SUPABASE_URL` nao existe.
+- Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/store.test.ts src/lib/leads/source-capture.test.ts src/lib/leads/store-db.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 10 testes executados e 9 skips por env ausente.
+- Lint focado: `npx.cmd eslint` passou para as paginas Leads alteradas, `scoring.ts` e `store.test.ts`; `store.ts` ainda tem divida lint pre-existente de mappers legados (`any`/unused) fora do fechamento desta execucao.
+- Typecheck atual: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho repo-wide, mas sem erros remanescentes em `src/app/leads/*`, `src/lib/leads/scoring.ts`, `src/lib/leads/store.ts` ou `src/lib/leads/store.test.ts`; blockers restantes estao em Sidebar, Click, Sales, Redacao, Social, Design/VideoFlow portal-api, Redis e workers.
 
 ---
 

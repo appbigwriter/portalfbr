@@ -7,6 +7,7 @@ import { processExtraction } from '@/lib/mkt/workers/extrator';
 import { processEstrategia } from '@/lib/mkt/workers/estrategista';
 import { processCopy } from '@/lib/mkt/workers/copy';
 import { processCalendario } from '@/lib/mkt/workers/calendario';
+import { processReportOutputs } from '@/lib/mkt/workers/report-outputs';
 import {
   getBranding,
   getDiagnosticoByEstrategia,
@@ -87,6 +88,8 @@ export async function POST(request: Request) {
           await processCopy(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
         } else if (typedJob.categoria === 'calendario') {
           await processCalendario(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
+        } else if (typedJob.categoria === 'report_outputs') {
+          await processReportOutputs(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
         }
 
         await supabase

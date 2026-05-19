@@ -241,6 +241,7 @@ function stageForCategory(category: MktProcessingJob['categoria']): MktSseStage 
     case 'calendario':
     case 'export':
     case 'fbr_click_delivery':
+    case 'report_outputs':
     default:
       return 'geracao';
   }
@@ -260,6 +261,8 @@ function progressForJob(job: MktProcessingJob): number {
       return job.status === 'processing' ? 90 : 75;
     case 'fbr_click_delivery':
       return job.status === 'processing' ? 95 : 85;
+    case 'report_outputs':
+      return job.status === 'processing' ? 85 : 70;
     default:
       return 0;
   }
@@ -268,6 +271,9 @@ function progressForJob(job: MktProcessingJob): number {
 function messageForStage(stage: MktSseStage, category?: MktProcessingJob['categoria']): string {
   if (category === 'fbr_click_delivery') {
     return 'Enviando exportacao ao FBR-Click.';
+  }
+  if (category === 'report_outputs') {
+    return 'Gerando outputs operacionais do report.';
   }
 
   switch (stage) {
@@ -286,6 +292,9 @@ function messageForStage(stage: MktSseStage, category?: MktProcessingJob['catego
 function agentForStage(stage: MktSseStage, category?: MktProcessingJob['categoria']): string {
   if (category === 'fbr_click_delivery' || category === 'export') {
     return 'exportador_bot';
+  }
+  if (category === 'report_outputs') {
+    return 'estrategista_bot';
   }
 
   switch (stage) {

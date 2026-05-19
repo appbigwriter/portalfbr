@@ -2,6 +2,9 @@ import { generateObject } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { z } from 'zod';
 import type { ProjectMarketingData } from '../importer';
+import { createSupabaseServerClient } from '@/lib/supabase-admin';
+import type { MktProcessingJob } from '../types';
+import type { MktRequestContext } from '../store-db';
 
 const openai = createOpenAI({
   apiKey: process.env.ZAI_API_KEY || process.env.OPENAI_API_KEY || 'dummy',
@@ -142,6 +145,70 @@ export interface ReportOutputs {
   sprint: SprintTarefasOutput;
   funil: FunilCaptacaoOutput;
   okrs: OKRsOutput;
+}
+
+type ReportOutputsJobPayload = {
+  project_id?: string;
+  versao?: number;
+};
+
+export async function processReportOutputs(job: MktProcessingJob, context: MktRequestContext): Promise<void> {
+  const payload = job.payload as ReportOutputsJobPayload | undefined;
+  const projectId = payload?.project_id;
+  const versao = payload?.versao ?? 1;
+
+  if (!projectId) throw new Error('Missing project_id for report outputs job.');
+
+  const supabase = createSupabaseServerClient();
+  const { data: project, error: projectError } = await supabase
+    .from('projects')
+    .select('name, metadata')
+    .eq('id', projectId)
+    .single();
+
+  if (projectError || !project) throw new Error('Project not found for report outputs job.');
+
+  const metadata = project.metadata as unknown as ProjectMarketingData;
+  if (!metadata.marketing_strategy) {
+    throw new Error('Project metadata does not contain marketing_strategy.');
+  }
+
+  const { data: versionRow, error: versionError } = await supabase
+    .from('mkt_estrategia_versoes')
+    .select('conteudo')
+    .eq('estrategia_id', job.estrategia_id)
+    .eq('versao', versao)
+    .single();
+
+  if (versionError || !versionRow) throw new Error('Strategy version not found for report outputs job.');
+
+  const currentContent = (versionRow.conteudo ?? {}) as Record<string, unknown>;
+  const outputs = await generateReportOutputs(metadata, projectId);
+  const { error: saveError } = await supabase
+    .from('mkt_estrategia_versoes')
+    .update({
+      conteudo: {
+        ...currentContent,
+        report_outputs: outputs,
+        report_outputs_generated_at: new Date().toISOString(),
+        report_outputs_project_id: projectId,
+      },
+    })
+    .eq('estrategia_id', job.estrategia_id)
+    .eq('versao', versao);
+
+  if (saveError) throw new Error(saveError.message);
+
+  await supabase.from('mkt_agent_action_logs').insert({
+    empresa_id: context.companyId,
+    slot: 'estrategista',
+    acao: 'report_outputs_generated',
+    entidade_tipo: 'estrategia',
+    entidade_id: job.estrategia_id,
+    detalhes: { project_id: projectId, versao },
+    executado_por: context.userId,
+    created_at: new Date().toISOString(),
+  });
 }
 
 export async function generateReportOutputs(

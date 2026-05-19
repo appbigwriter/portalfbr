@@ -31,6 +31,7 @@ export const MKT_QUEUE_NAMES = [
   'mkt:calendario',
   'mkt:export',
   'mkt:fbr_click',
+  'mkt:onboarding',
 ] as const;
 
 export type MktQueueName = (typeof MKT_QUEUE_NAMES)[number];

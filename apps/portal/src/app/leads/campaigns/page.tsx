@@ -8,9 +8,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function LeadsCampaignsPage() {
   const context = await getLeadsPageContext();
-  const campaigns = listCampaigns(context);
-  const domains = listDomains(context);
-  const icps = listICPs(context);
+  const campaigns = await listCampaigns(context);
+  const domains = await listDomains(context);
+  const icps = await listICPs(context);
   const mktIds = getMktTestCompanyIds();
   const mktContext = { companyId: mktIds.alpha, moduleSource: 'fbr-portal', userId: mktIds.user };
   const mktCampaigns = (await listMktCampaigns(mktContext, { page_size: 50 })).items;

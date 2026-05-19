@@ -5,7 +5,7 @@ import '../leads.css';
 
 export default async function LeadsICPPage() {
   const context = await getLeadsPageContext();
-  const icps = listICPs(context);
+  const icps = await listICPs(context);
 
   return <LeadsICP icps={icps} />;
 }
