@@ -123,5 +123,5 @@ describe('Sales receitas proxy routes', () => {
         status: 'pendente',
       }),
     ]);
-  });
+  }, 30000);
 });

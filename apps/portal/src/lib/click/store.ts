@@ -5,11 +5,25 @@ import { clickAgents } from './fixtures';
 import { createDealSchema, leadQualifiedEventSchema, messageSchema, normalizeLeadQualified, strategyExportedEventSchema, taskSchema } from './schemas';
 import type { ClickRequestContext, ClickDeal, ClickDealHistory, ClickMessage, ClickTask, ClickAgent, ClickKpi, ClickUserRole } from './types';
 
+export function contextFromHeaders(headers: Headers, fallbackModuleSource = 'click'): ClickRequestContext | Response {
+  const userId = headers.get('x-user-id');
+  const workspaceId = headers.get('x-workspace-id') ?? headers.get('x-company-id') ?? headers.get('x-empresa-id');
+  const role = (headers.get('x-user-role') ?? 'operator').toLowerCase();
+  const moduleSource = headers.get('x-module-source') ?? fallbackModuleSource;
+
+  if (!userId || !workspaceId) {
+    return Response.json({ code: 'UNAUTHORIZED_CONTEXT', message: 'X-User-Id and workspace headers are required.' }, { status: 401 });
+  }
+
+  return { userId, workspaceId, role: role === 'admin' ? 'admin' : 'operator', moduleSource };
+}
+
 function getServiceSupabase() {
   const supabaseUrl = process.env.SUPABASE_URL!;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
   return createClient(supabaseUrl, supabaseKey);
 }
+
 
 async function resolveUuids(context: ClickRequestContext) {
   const supabase = getServiceSupabase();
