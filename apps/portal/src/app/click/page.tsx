@@ -3,6 +3,8 @@ import { getKpis, listAgents, listAudit, listDeals, listMessages, listTasks } fr
 import { ClickWorkspace } from './_components/ClickWorkspace';
 import './click.css';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ClickPage() {
   const context = await getClickPageContext();
   const [deals, agents, history, kpis] = await Promise.all([
@@ -14,8 +16,8 @@ export default async function ClickPage() {
 
   const messageResults = await Promise.all(deals.map((deal) => listMessages(context, deal.id)));
   const taskResults = await Promise.all(deals.map((deal) => listTasks(context, deal.id)));
-  const messages = messageResults.flat().filter(Boolean);
-  const tasks = taskResults.flat().filter(Boolean);
+  const messages = messageResults.flatMap((result) => result ?? []);
+  const tasks = taskResults.flatMap((result) => result ?? []);
 
   return (
     <ClickWorkspace

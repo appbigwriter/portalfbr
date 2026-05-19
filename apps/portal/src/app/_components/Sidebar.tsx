@@ -66,7 +66,7 @@ export function Sidebar() {
         const data = await response.json() as { companies: Company[] };
         setCompanies(data.companies);
         if (data.companies.length > 0 && !selectedCompany) {
-          setSelectedCompany(data.companies[0]);
+          setSelectedCompany(data.companies[0] || null);
         }
       } catch (error) {
         setCompanyError(error instanceof Error ? error.message : 'Erro ao carregar empresas');

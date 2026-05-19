@@ -74,6 +74,12 @@ export const taskSchema = z.object({
   status: z.enum(['open', 'done']).default('open'),
 });
 
+export const stageUpdateSchema = z.object({
+  stage: clickStageSchema,
+  motivo: z.string().max(500).optional().nullable(),
+  correlationId: z.string().min(1).optional(),
+});
+
 export function normalizeLeadQualified(input: unknown) {
   const payload = leadQualifiedSchema.parse(input);
 

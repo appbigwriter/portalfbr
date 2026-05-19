@@ -164,7 +164,7 @@ const defaultVetorDA = {
   },
 };
 
-const initialProductions: Production[] = [
+export const initialProductions: Production[] = [
   {
     id: 'prod-0001-4001-8001-0001-000000000001',
     company_id: COMPANY_ALPHA,
@@ -270,7 +270,7 @@ const initialProductions: Production[] = [
   },
 ];
 
-const initialConcepts: Concept[] = [
+export const initialConcepts: Concept[] = [
   {
     id: 'conc-0001-4001-8001-0001-000000000001',
     company_id: COMPANY_ALPHA,
@@ -312,7 +312,7 @@ const initialConcepts: Concept[] = [
   },
 ];
 
-const initialAgents: Agent[] = [
+export const initialAgents: Agent[] = [
   {
     id: 'agnt-0001-4001-8001-0001-000000000001',
     company_id: COMPANY_ALPHA,
@@ -375,7 +375,7 @@ const initialAgents: Agent[] = [
   },
 ];
 
-const initialTemplates: TemplatePreset[] = [
+export const initialTemplates: TemplatePreset[] = [
   {
     id: 'tmpl-0001-4001-8001-0001-000000000001',
     company_id: COMPANY_ALPHA,

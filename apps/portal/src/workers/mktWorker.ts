@@ -91,7 +91,8 @@ async function extracaoStrategy(job: any) {
     ]
   });
 
-  const content = JSON.parse(completion.choices[0].message.content || '{}');
+  const firstChoice = completion.choices?.[0];
+  const content = JSON.parse(firstChoice?.message?.content || '{}');
 
   // Gravar em mkt_diagnosticos
   await supabase.from('mkt_diagnosticos').insert({

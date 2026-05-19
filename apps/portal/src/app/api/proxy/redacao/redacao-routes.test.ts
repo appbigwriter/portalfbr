@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resetRedacaoStoreForTests } from '@/lib/redacao/store';
+import { resetRedacaoStoreForTests } from '@/lib/redacao/store-db';
 
 function request(path: string, init: RequestInit = {}) {
   return new Request(`http://localhost${path}`, {

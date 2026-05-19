@@ -12,6 +12,7 @@ export const envSchema = z.object({
   OPENROUTER_API_KEY: z.string().min(1).optional().default(''),
   OPENROUTER_MODEL: z.string().min(1).optional().default(''),
   OPENROUTER_BASE_URL: z.string().url().optional(),
+  REDIS_URL: z.string().optional().default('redis://localhost:6379'),
 });
 
 export type PortalEnv = z.infer<typeof envSchema>;
@@ -27,6 +28,7 @@ export function parseEnv(source: Record<string, string | undefined>): PortalEnv 
     OPENROUTER_API_KEY: source.OPENROUTER_API_KEY || '',
     OPENROUTER_MODEL: source.OPENROUTER_MODEL || '',
     OPENROUTER_BASE_URL: source.OPENROUTER_BASE_URL || undefined,
+    REDIS_URL: source.REDIS_URL || 'redis://localhost:6379',
   });
 }
 

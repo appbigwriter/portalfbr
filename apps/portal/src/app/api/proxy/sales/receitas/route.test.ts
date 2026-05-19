@@ -100,8 +100,8 @@ describe('Sales receitas proxy routes', () => {
     expect(intakeCalls.length).toBe(2);
 
     const firstIntakeCall = intakeCalls[0];
-    expect(firstIntakeCall[0]).toBe(endpoint);
-    expect(firstIntakeCall[1]).toMatchObject({
+    expect(firstIntakeCall?.[0]).toBe(endpoint);
+    expect(firstIntakeCall?.[1]).toMatchObject({
       method: 'POST',
       body: expect.stringContaining('"event":"payment.received"'),
       headers: expect.objectContaining({ 'x-module-source': 'fbr-sales' }),

@@ -4,6 +4,7 @@ import { KpiShell } from './KpiShell';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'KPIs & Metricas | FBR-Click' };
+export const dynamic = 'force-dynamic';
 
 export default async function KpiPage() {
   const context = await getClickPageContext();

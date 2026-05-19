@@ -1190,9 +1190,29 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
   const { data: run, error: runError } = await supabase.from('leads_source_runs').insert(runPayload).select().single();
   if (runError) throw new Error(runError.message);
 
+  if (validated.fail_reason) {
+    const { data: updatedRun } = await supabase.from('leads_source_runs')
+      .update({
+        status: 'failed',
+        error: validated.fail_reason,
+        completed_at: now(),
+      })
+      .eq('id', run.id)
+      .select()
+      .single();
+
+    return {
+      run: updatedRun,
+      leads: [],
+      records: [],
+    };
+  }
+
   let leadsCreated = 0;
   let duplicates = 0;
   let failedRecords = 0;
+  const createdLeadsList: any[] = [];
+  const sourceRecordsList: any[] = [];
 
   for (const record of validated.records) {
     let sourceKey = '';
@@ -1209,7 +1229,7 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
 
       if (existingLead) {
         duplicates++;
-        await supabase.from('leads_source_records').insert({
+        const { data: dbRec } = await supabase.from('leads_source_records').insert({
           empresa_id: companyId,
           source_run_id: run.id,
           fonte: validated.fonte,
@@ -1219,7 +1239,9 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
           duplicate_status: 'duplicate',
           duplicate_of_lead_id: existingLead.id,
           captured_at: now(),
-        });
+        }).select().single();
+        createdLeadsList.push(toLeadModel(existingLead));
+        if (dbRec) sourceRecordsList.push(dbRec);
       } else {
         const normalized = normalizeCapturedLead(context, validated.fonte, record, sourceKey);
         normalized.company_id = companyId;
@@ -1229,7 +1251,7 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
 
         if (insertLeadError) {
           failedRecords++;
-          await supabase.from('leads_source_records').insert({
+          const { data: dbRec } = await supabase.from('leads_source_records').insert({
             empresa_id: companyId,
             source_run_id: run.id,
             fonte: validated.fonte,
@@ -1238,10 +1260,11 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
             duplicate_status: 'new',
             error: insertLeadError.message,
             captured_at: now(),
-          });
+          }).select().single();
+          if (dbRec) sourceRecordsList.push(dbRec);
         } else {
           leadsCreated++;
-          await supabase.from('leads_source_records').insert({
+          const { data: dbRec } = await supabase.from('leads_source_records').insert({
             empresa_id: companyId,
             source_run_id: run.id,
             fonte: validated.fonte,
@@ -1250,13 +1273,15 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
             normalized_lead_id: dbLead.id,
             duplicate_status: 'new',
             captured_at: now(),
-          });
+          }).select().single();
+          createdLeadsList.push(toLeadModel(dbLead));
+          if (dbRec) sourceRecordsList.push(dbRec);
         }
       }
     } catch (err: any) {
       failedRecords++;
       try {
-        await supabase.from('leads_source_records').insert({
+        const { data: dbRec } = await supabase.from('leads_source_records').insert({
           empresa_id: companyId,
           source_run_id: run.id,
           fonte: validated.fonte,
@@ -1265,7 +1290,8 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
           duplicate_status: 'new',
           error: err.message || 'Capture normalization failed.',
           captured_at: now(),
-        });
+        }).select().single();
+        if (dbRec) sourceRecordsList.push(dbRec);
       } catch {}
     }
   }
@@ -1283,7 +1309,11 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
     .select()
     .single();
 
-  return updatedRun;
+  return {
+    run: updatedRun,
+    leads: createdLeadsList,
+    records: sourceRecordsList,
+  };
 }
 
 export async function listSourceRuns(context: LeadsRequestContext) {

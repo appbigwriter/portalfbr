@@ -3,6 +3,8 @@ import { getDeal, listAudit, listDeals, listMessages, listTasks } from '@/lib/cl
 import { DealDetailReadOnly } from './DealDetailReadOnly';
 import '../../click.css';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ClickDealPage({ params }: { params: Promise<{ id: string }> }) {
   const context = await getClickPageContext();
   const { id } = await params;

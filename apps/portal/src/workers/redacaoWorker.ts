@@ -57,7 +57,8 @@ Formato de Saída: Forneça sua resposta em JSON válido contendo as seguintes c
       ]
     });
 
-    const content = JSON.parse(completion.choices[0].message.content || '{}');
+    const firstChoice = completion.choices?.[0];
+    const content = JSON.parse(firstChoice?.message?.content || '{}');
 
     // Inserindo no Newsroom (redacao_artigos)
     const { error: insertError } = await supabase.from('redacao_artigos').insert({

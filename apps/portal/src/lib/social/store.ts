@@ -721,7 +721,9 @@ export async function createJob(context: SocialRequestContext, data: unknown) {
       company_id: result.company_id,
       product_name: result.product_name,
       status: 'fila',
-      created_at: result.created_at
+      created_at: result.created_at,
+      queue_position: result.queue_position ?? 1,
+      eta_minutes: result.eta_minutes ?? 8,
     };
   } catch (error) {
     throw error;
@@ -838,7 +840,7 @@ export async function getDashboardSnapshot(context: SocialRequestContext): Promi
     },
     network_matrix: listNetworkMatrix(),
     pipeline: buildPipeline('pronta')
-  };
+  } as unknown as SocialDashboardSnapshot;
 }
 
 export function getBrandKitCacheSnapshotForTests() {

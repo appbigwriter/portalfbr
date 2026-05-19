@@ -56,7 +56,7 @@ function normalizeZodError(error: z.ZodError) {
   return new RedacaoValidationError(hasMissingRequired ? 'Required fields are missing.' : 'Payload validation failed.', hasMissingRequired ? 400 : 422, error.issues);
 }
 
-const initialFontes: FonteRSS[] = [
+export const initialFontes: FonteRSS[] = [
   {
     id: 'ffff1111-ffff-4fff-8fff-fffffffffff1',
     company_id: COMPANY_ALPHA,
@@ -147,7 +147,7 @@ const initialFontes: FonteRSS[] = [
   },
 ];
 
-const initialArtigos = [
+export const initialArtigos = [
   {
     id: 'aaaa1111-aaaa-4aaa-8aaa-aaaaaaaaaa01',
     company_id: COMPANY_ALPHA,
@@ -339,7 +339,7 @@ const initialArtigos = [
   },
 ] as Artigo[];
 
-const initialUGC = [
+export const initialUGC = [
   {
     id: 'uuuu1111-uuuu-4uuu-8uuu-uuuuuuuuuuu1',
     company_id: COMPANY_ALPHA,
@@ -405,7 +405,7 @@ const initialUGC = [
   },
 ] as UGCSubmission[];
 
-const initialAlertas: Alerta[] = [
+export const initialAlertas: Alerta[] = [
   {
     id: 'allll1111-alll-4all-8all-allllllllll1',
     company_id: COMPANY_ALPHA,
@@ -473,7 +473,7 @@ const initialAlertas: Alerta[] = [
   },
 ];
 
-const initialAgentes = [
+export const initialAgentes = [
   { id: 'ag-red-01', nome: 'Coletor', descricao: 'Monitor', fila_celery: 'redacao.monitor', status: 'online', tasks_ativas: 2, processadas_24h: 48, fila: 3, llm_primario: 'ollama' },
   { id: 'ag-red-02', nome: 'Jornalista', descricao: 'Redator', fila_celery: 'redacao.jornalista', status: 'processando', tasks_ativas: 4, processadas_24h: 22, fila: 7, llm_primario: 'claude' },
   { id: 'ag-red-03', nome: 'Arte', descricao: 'Midia', fila_celery: 'redacao.midia', status: 'online', tasks_ativas: 1, processadas_24h: 18, fila: 2, llm_primario: 'ollama' },

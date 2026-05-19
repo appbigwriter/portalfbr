@@ -8,7 +8,7 @@
     "build": "dotenv -o -e ../../.env -e .env.local -v NODE_ENV=production -- next build",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
-    "test": "vitest run",
+    "test": "dotenv -o -e ../../.env -e .env.local -- vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -40,7 +40,104 @@ function now() {
   return new Date().toISOString();
 }
 
-export function resetVideoFlowStoreForTests() {
+import {
+  initialProductions,
+  initialConcepts,
+  initialAgents,
+  initialTemplates,
+} from './store';
+
+export async function resetVideoFlowStoreForTests() {
+  const supabase = createSupabaseServerClient();
+
+  // Clear tables in correct order
+  await supabase.from('videoflow_productions').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('videoflow_concepts').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('videoflow_agents').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('videoflow_template_presets').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+
+  // Insert mock concepts
+  if (initialConcepts.length > 0) {
+    const res = await supabase.from('videoflow_concepts').insert(
+      initialConcepts.map((c) => ({
+        id: c.id,
+        empresa_id: c.company_id,
+        titulo: c.titulo,
+        video_url: c.video_url,
+        thumbnail_url: c.thumbnail_url,
+        canal: c.canal,
+        tom: c.tom,
+        tags: c.tags,
+        vetor_da_extraido: c.vetor_da_extraido,
+        score_qualidade: c.score_qualidade,
+        aprovado: c.aprovado,
+        usos: c.usos,
+        created_at: c.created_at,
+      }))
+    );
+    if (res.error) throw new Error("seed concepts failed: " + res.error.message);
+  }
+
+  // Insert mock agents
+  if (initialAgents.length > 0) {
+    const res = await supabase.from('videoflow_agents').insert(
+      initialAgents.map((a) => ({
+        id: a.id,
+        empresa_id: a.company_id,
+        nome: a.nome,
+        funcao: a.funcao,
+        descricao: a.descricao,
+        model: a.model,
+        prompt: a.prompt,
+        ativo: a.ativo,
+        created_at: a.created_at,
+      }))
+    );
+    if (res.error) throw new Error("seed agents failed: " + res.error.message);
+  }
+
+  // Insert mock template presets
+  if (initialTemplates.length > 0) {
+    const res = await supabase.from('videoflow_template_presets').insert(
+      initialTemplates.map((t) => ({
+        id: t.id,
+        empresa_id: t.company_id,
+        nome: t.nome,
+        tipo: t.tipo,
+        descricao: t.descricao,
+        duracao_padrao: t.duracao_padrao,
+        proporcao_padrao: t.proporcao_padrao,
+        plataforma_padrao: t.plataforma_padrao,
+        vetor_da: t.vetor_da,
+        ativo: t.ativo,
+        created_at: t.created_at,
+      }))
+    );
+    if (res.error) throw new Error("seed templates failed: " + res.error.message);
+  }
+
+  // Insert mock productions
+  if (initialProductions.length > 0) {
+    const res = await supabase.from('videoflow_productions').insert(
+      initialProductions.map((p) => ({
+        id: p.id,
+        empresa_id: p.company_id,
+        nome: p.nome,
+        briefing: p.briefing,
+        vetor_da: p.vetor_da,
+        handoff: p.handoff,
+        status: p.status,
+        custo_estimado: p.custo_estimado,
+        custo_real: p.custo_real,
+        etapa_pipeline: p.etapa_pipeline,
+        owner_id: p.owner_id,
+        created_by: p.created_by,
+        created_at: p.created_at,
+        updated_at: p.updated_at,
+      }))
+    );
+    if (res.error) throw new Error("seed productions failed: " + res.error.message);
+  }
 }
 
 export function getVideoFlowTestCompanyIds() {

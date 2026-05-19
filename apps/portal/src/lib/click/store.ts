@@ -1,8 +1,7 @@
-import { z } from 'zod';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { clickAgents } from './fixtures';
-import { createDealSchema, leadQualifiedEventSchema, messageSchema, normalizeLeadQualified, strategyExportedEventSchema, taskSchema } from './schemas';
+import { createDealSchema, leadQualifiedEventSchema, messageSchema, normalizeLeadQualified, stageUpdateSchema, strategyExportedEventSchema, taskSchema } from './schemas';
 import type { ClickRequestContext } from './types';
 
 export type { ClickRequestContext } from './types';
@@ -262,7 +261,7 @@ export async function createDealFromLead(context: ClickRequestContext, input: un
 
 export async function moveDealStage(context: ClickRequestContext, dealId: string, input: unknown) {
   const supabase = getServiceSupabase();
-  const payload = z.object({ stage: createDealSchema.shape.stage }).parse(input);
+  const payload = stageUpdateSchema.parse(input);
   const deal = await getDeal(context, dealId);
 
   if (!deal) return null;
@@ -277,8 +276,12 @@ export async function moveDealStage(context: ClickRequestContext, dealId: string
   if (error) throw new Error(error.message);
 
   await appendHistory(context, dealId, 'stage_changed', `Estagio alterado de ${previousStage} para ${payload.stage}.`, {
+    estagio_anterior: previousStage,
+    estagio_novo: payload.stage,
+    motivo: payload.motivo ?? null,
+    correlationId: payload.correlationId ?? null,
     previousStage,
-    nextStage: payload.stage
+    nextStage: payload.stage,
   });
 
   return {
@@ -298,12 +301,15 @@ export async function moveDealStage(context: ClickRequestContext, dealId: string
 
 export async function listMessages(context: ClickRequestContext, dealId: string) {
   const supabase = getServiceSupabase();
+  const deal = await getDeal(context, dealId);
+  if (!deal) return null;
+
   const { data, error } = await supabase.from('messages').select('*').eq('deal_id', dealId).order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
 
   return (data || []).map(row => ({
     id: row.id,
-    workspaceId: context.workspaceId,
+    workspaceId: deal.workspaceId,
     dealId: row.deal_id,
     authorId: row.sender_id,
     actorType: 'human' as const,
@@ -314,6 +320,9 @@ export async function listMessages(context: ClickRequestContext, dealId: string)
 
 export async function createMessage(context: ClickRequestContext, dealId: string, input: unknown) {
   const supabase = getServiceSupabase();
+  const deal = await getDeal(context, dealId);
+  if (!deal) return null;
+
   const { userId } = await resolveUuids(context);
   const payload = messageSchema.parse(input);
 
@@ -329,7 +338,7 @@ export async function createMessage(context: ClickRequestContext, dealId: string
 
   return {
     id: message.id,
-    workspaceId: context.workspaceId,
+    workspaceId: deal.workspaceId,
     dealId: message.deal_id,
     authorId: message.sender_id,
     actorType: 'human' as const,
@@ -340,12 +349,15 @@ export async function createMessage(context: ClickRequestContext, dealId: string
 
 export async function listTasks(context: ClickRequestContext, dealId: string) {
   const supabase = getServiceSupabase();
+  const deal = await getDeal(context, dealId);
+  if (!deal) return null;
+
   const { data, error } = await supabase.from('tasks').select('*').eq('deal_id', dealId).order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
 
   return (data || []).map(row => ({
     id: row.id,
-    workspaceId: context.workspaceId,
+    workspaceId: deal.workspaceId,
     dealId: row.deal_id,
     title: row.titulo,
     status: row.status === 'concluida' ? ('done' as const) : ('open' as const)
@@ -354,6 +366,9 @@ export async function listTasks(context: ClickRequestContext, dealId: string) {
 
 export async function upsertTask(context: ClickRequestContext, dealId: string, input: unknown) {
   const supabase = getServiceSupabase();
+  const deal = await getDeal(context, dealId);
+  if (!deal) return null;
+
   const { userId } = await resolveUuids(context);
   const payload = taskSchema.parse(input);
 
@@ -370,7 +385,7 @@ export async function upsertTask(context: ClickRequestContext, dealId: string, i
 
   return {
     id: task.id,
-    workspaceId: context.workspaceId,
+    workspaceId: deal.workspaceId,
     dealId: task.deal_id,
     title: task.titulo,
     status: task.status === 'concluida' ? ('done' as const) : ('open' as const)
@@ -385,7 +400,18 @@ export async function listAudit(context: ClickRequestContext, dealId?: string | 
     if (!uuidRegex.test(dealId)) {
       return [];
     }
+    const deal = await getDeal(context, dealId);
+    if (!deal) return [];
     query = query.eq('deal_id', dealId);
+  } else {
+    const { workspaceId } = await resolveUuids(context);
+    const { data: deals, error: dealsError } = await supabase.from('deals').select('id').eq('empresa_id', workspaceId);
+    if (dealsError) throw new Error(dealsError.message);
+
+    const dealIds = (deals || []).map((deal) => deal.id).filter((id): id is string => typeof id === 'string');
+    if (dealIds.length === 0) return [];
+
+    query = query.in('deal_id', dealIds);
   }
   const { data, error } = await query.order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
