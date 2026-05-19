@@ -16,8 +16,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const parceiro = getPartner(context, id);
-    const eventos = listPartnerEvents(context, id);
+    const parceiro = await getPartner(context, id);
+    const eventos = await listPartnerEvents(context, id);
     return jsonSuccess({ parceiro, eventos });
   } catch (error) {
     return jsonError(error);
@@ -35,11 +35,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const body = await request.json();
     if (body?.action === 'transition_stage' || Object.prototype.hasOwnProperty.call(body, 'para')) {
-      const parceiro = transitionPartnerStage(context, id, body);
+      const parceiro = await transitionPartnerStage(context, id, body);
       return jsonSuccess(parceiro);
     }
 
-    const parceiro = updatePartner(context, id, body);
+    const parceiro = await updatePartner(context, id, body);
     return jsonSuccess(parceiro);
   } catch (error) {
     return jsonError(error);

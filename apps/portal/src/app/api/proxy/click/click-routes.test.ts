@@ -16,9 +16,9 @@ function request(path: string, init: RequestInit = {}) {
 }
 
 describe('Click proxy routes', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetClickStoreForTests();
-    resetSalesStoreForTests();
+    await resetSalesStoreForTests();
   });
 
   it('creates manual deals with user context and rejects missing context', async () => {

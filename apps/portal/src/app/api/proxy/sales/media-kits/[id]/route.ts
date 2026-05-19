@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const mediaKit = getMediaKit(context, id);
+    const mediaKit = await getMediaKit(context, id);
     return jsonSuccess(mediaKit);
   } catch (error) {
     return jsonError(error);

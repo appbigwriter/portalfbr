@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     if (status) filters.status = status;
     if (parceiro_id) filters.parceiro_id = parceiro_id;
     if (periodo) filters.periodo = periodo;
-    const receitas = listReceitas(context, filters);
+    const receitas = await listReceitas(context, filters);
     return jsonSuccess(receitas);
   } catch (error) {
     return jsonError(error);
@@ -41,14 +41,16 @@ export async function POST(request: Request) {
     const url = new URL(request.url);
     const body = await request.json().catch(() => ({}));
     if (url.searchParams.get('action') === 'reconciliar') {
-      return jsonSuccess(runReconciliation(context));
+      const reconciles = await runReconciliation(context);
+      return jsonSuccess(reconciles);
     }
     if (url.searchParams.get('action') === 'forward_finance') {
-      const event = buildPaymentReceivedForward(context, String((body as { receita_id?: string }).receita_id));
+      const event = await buildPaymentReceivedForward(context, String((body as { receita_id?: string }).receita_id));
       const delivery = await emitPaymentReceivedEvent(event, context);
       return jsonSuccess({ event, delivery });
     }
-    return jsonSuccess(createReceita(context, body), { status: 201 });
+    const created = await createReceita(context, body);
+    return jsonSuccess(created, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

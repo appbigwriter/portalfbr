@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const mediaKits = listMediaKits(context);
+    const mediaKits = await listMediaKits(context);
     return jsonSuccess(mediaKits);
   } catch (error) {
     return jsonError(error);
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const mediaKit = createMediaKit(context, body);
+    const mediaKit = await createMediaKit(context, body);
     return jsonSuccess(mediaKit, { status: 201 });
   } catch (error) {
     return jsonError(error);

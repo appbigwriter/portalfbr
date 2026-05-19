@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const includeInactive = url.searchParams.get('include_inactive') === 'true';
-    const espacos = listEspacos(context, includeInactive);
+    const espacos = await listEspacos(context, includeInactive);
     return jsonSuccess(espacos);
   } catch (error) {
     return jsonError(error);
@@ -29,7 +29,8 @@ export async function POST(request: Request) {
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    return jsonSuccess(createEspaco(context, await request.json()), { status: 201 });
+    const created = await createEspaco(context, await request.json());
+    return jsonSuccess(created, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

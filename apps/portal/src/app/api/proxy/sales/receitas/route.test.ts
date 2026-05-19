@@ -17,8 +17,8 @@ function request(path: string, init: RequestInit = {}) {
 }
 
 describe('Sales receitas proxy routes', () => {
-  beforeEach(() => {
-    resetSalesStoreForTests();
+  beforeEach(async () => {
+    await resetSalesStoreForTests();
     resetFinanceStoreForTests();
     delete process.env.SALES_FINANCE_INTAKE_URL;
   });

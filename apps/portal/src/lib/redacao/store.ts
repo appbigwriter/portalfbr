@@ -786,6 +786,37 @@ export function listAgentes() {
   return agentes;
 }
 
+export function getDashboardKpis(context: RedacaoRequestContext) {
+  const companyArtigos = artigos.filter((a) => a.company_id === context.companyId);
+  const companyAlertas = alertas.filter((a) => a.company_id === context.companyId);
+  const companyFontes = fontes.filter((f) => f.company_id === context.companyId);
+  const companyUGC = ugcSubmissions.filter((u) => u.company_id === context.companyId);
+
+  const hojeStr = new Date().toISOString().slice(0, 10);
+  const publicadosHoje = companyArtigos.filter(
+    (a) => a.etapa === 'publicado' && a.publicado_em?.startsWith(hojeStr)
+  ).length;
+
+  const emProducao = companyArtigos.filter(
+    (a) => a.etapa !== 'publicado' && a.etapa !== 'erro' && a.etapa !== 'reprovado'
+  ).length;
+
+  const artigosPorEtapa = companyArtigos.reduce((acc, a) => {
+    acc[a.etapa] = (acc[a.etapa] ?? 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const artigosPorCidade = companyArtigos.reduce((acc, a) => {
+    const cidade = a.cidade || 'Geral';
+    acc[cidade] = (acc[cidade] ?? 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const artigosPorTipo = companyArtigos.reduce((acc, a) => {
+    const tipo = a.tipo || 'noticia';
+    acc[tipo] = (acc[tipo] ?? 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
 
   const alertasPorNivel = Object.entries(
     companyAlertas.reduce((acc, a) => {
@@ -809,3 +840,4 @@ export function listAgentes() {
     alertas_por_nivel: alertasPorNivel,
   };
 }
+

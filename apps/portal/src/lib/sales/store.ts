@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import {
   Partner,
@@ -26,6 +27,7 @@ import {
   AnomalyReviewBody,
   AnomalyReviewBodySchema,
   ReconciliationResult,
+  PartnerStage,
 } from './types';
 
 export interface SalesRequestContext {
@@ -55,462 +57,113 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-const initialPartners: Partner[] = [
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    company_id: COMPANY_ALPHA,
-    nome: 'Google AdSense',
-    tipo: 'ad_network',
-    ad_network: 'google_adsense',
-    estagio: 'active',
-    contato_nome: 'João Silva',
-    contato_email: 'joao.silva@google.com',
-    contato_telefone: '+55 11 99999-0001',
-    site: 'https://www.google.com/adsense',
-    cnpj: '12.345.678/0001-90',
-    cidade: 'São Paulo',
-    estado: 'SP',
-    pais: 'Brasil',
-    valor_estimado: 250000,
-    sla_pagamento: 30,
-    data_contrato: '2025-01-15',
-    data_vencimento_contrato: '2026-01-15',
-    valor_contrato: 250000,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2025-01-15T10:00:00.000Z',
-    updated_at: '2025-06-01T10:00:00.000Z',
-  },
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp2',
-    company_id: COMPANY_ALPHA,
-    nome: 'Taboola',
-    tipo: 'ad_network',
-    ad_network: 'taboola',
-    estagio: 'active',
-    contato_nome: 'Maria Santos',
-    contato_email: 'maria.santos@taboola.com',
-    contato_telefone: '+55 21 99999-0002',
-    site: 'https://www.taboola.com',
-    cnpj: '98.765.432/0001-10',
-    cidade: 'Rio de Janeiro',
-    estado: 'RJ',
-    pais: 'Brasil',
-    valor_estimado: 180000,
-    sla_pagamento: 45,
-    data_contrato: '2025-03-01',
-    data_vencimento_contrato: '2026-03-01',
-    valor_contrato: 180000,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2025-03-01T10:00:00.000Z',
-    updated_at: '2025-06-15T10:00:00.000Z',
-  },
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp3',
-    company_id: COMPANY_ALPHA,
-    nome: 'Ezoic',
-    tipo: 'ad_network',
-    ad_network: 'ezoic',
-    estagio: 'negociacao',
-    contato_nome: 'Carlos Oliveira',
-    contato_email: 'carlos@ezoic.com',
-    contato_telefone: '+55 31 99999-0003',
-    site: 'https://www.ezoic.com',
-    cnpj: '45.678.901/0001-23',
-    cidade: 'Belo Horizonte',
-    estado: 'MG',
-    pais: 'Brasil',
-    valor_estimado: 120000,
-    sla_pagamento: 30,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2026-04-15T10:00:00.000Z',
-    updated_at: '2026-04-15T10:00:00.000Z',
-  },
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp4',
-    company_id: COMPANY_ALPHA,
-    nome: 'Outbrain',
-    tipo: 'ad_network',
-    ad_network: 'outbrain',
-    estagio: 'contract',
-    contato_nome: 'Ana Pereira',
-    contato_email: 'ana.pereira@outbrain.com',
-    contato_telefone: '+55 41 99999-0004',
-    site: 'https://www.outbrain.com',
-    cnpj: '67.890.123/0001-45',
-    cidade: 'Curitiba',
-    estado: 'PR',
-    pais: 'Brasil',
-    valor_estimado: 95000,
-    sla_pagamento: 30,
-    data_contrato: '2026-05-01',
-    data_vencimento_contrato: '2027-05-01',
-    valor_contrato: 95000,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2026-04-01T10:00:00.000Z',
-    updated_at: '2026-05-01T10:00:00.000Z',
-  },
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp5',
-    company_id: COMPANY_ALPHA,
-    nome: 'Mediavine',
-    tipo: 'ad_network',
-    ad_network: 'mediavine',
-    estagio: 'prospect',
-    contato_nome: 'Roberto Alves',
-    contato_email: 'roberto@mediavine.com',
-    contato_telefone: '+55 51 99999-0005',
-    site: 'https://www.mediavine.com',
-    cidade: 'Porto Alegre',
-    estado: 'RS',
-    pais: 'Brasil',
-    valor_estimado: 85000,
-    sla_pagamento: 30,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2026-05-01T10:00:00.000Z',
-    updated_at: '2026-05-01T10:00:00.000Z',
-  },
-  {
-    id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp6',
-    company_id: COMPANY_ALPHA,
-    nome: 'Mgid',
-    tipo: 'ad_network',
-    ad_network: 'mgid',
-    estagio: 'onboarding',
-    contato_nome: 'Fernanda Lima',
-    contato_email: 'fernanda@mgid.com',
-    contato_telefone: '+55 61 99999-0006',
-    site: 'https://www.mgid.com',
-    cnpj: '23.456.789/0001-67',
-    cidade: 'Brasília',
-    estado: 'DF',
-    pais: 'Brasil',
-    valor_estimado: 72000,
-    sla_pagamento: 30,
-    data_contrato: '2026-04-20',
-    data_vencimento_contrato: '2027-04-20',
-    valor_contrato: 72000,
-    owner_id: USER_SYSTEM,
-    created_by: USER_SYSTEM,
-    created_at: '2026-04-20T10:00:00.000Z',
-    updated_at: '2026-04-28T10:00:00.000Z',
-  },
-];
-
-const initialPartnerEvents: PartnerEvent[] = [
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'transicao_estagio',
-    de: 'prospect',
-    para: 'negociacao',
-    actor_type: 'humano',
-    actor_id: USER_SYSTEM,
-    actor_nome: 'Sistema',
-    descricao: 'Início de negociação com Google AdSense',
-    metadata: { origem: 'FBR-Click', valor_estimado: 250000 },
-    created_at: '2025-01-10T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'proposta_enviada',
-    actor_type: 'agente',
-    actor_nome: 'Proposta Bot',
-    descricao: 'Proposta comercial enviada',
-    metadata: { proposta_id: 'prop-001', valor: 250000 },
-    created_at: '2025-01-12T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'proposta_aceita',
-    actor_type: 'humano',
-    actor_id: USER_SYSTEM,
-    actor_nome: 'Sistema',
-    descricao: 'Proposta aceita pelo parceiro',
-    created_at: '2025-01-14T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'contrato_assinado',
-    actor_type: 'humano',
-    actor_id: USER_SYSTEM,
-    actor_nome: 'Sistema',
-    descricao: 'Contrato assinado em 15/01/2025',
-    metadata: { data_assinatura: '2025-01-15', validade: '12 meses' },
-    created_at: '2025-01-15T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee5',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'onboarding_concluido',
-    actor_type: 'agente',
-    actor_nome: 'Onboarding Bot',
-    descricao: 'Onboarding técnico concluído',
-    metadata: { checklist_completo: true, tags_configuradas: true },
-    created_at: '2025-01-25T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee6',
-    partner_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'transicao_estagio',
-    de: 'onboarding',
-    para: 'active',
-    actor_type: 'humano',
-    actor_id: USER_SYSTEM,
-    actor_nome: 'Sistema',
-    descricao: 'Parceiro entrou em operação',
-    created_at: '2025-01-25T10:00:00.000Z',
-  },
-];
-
-const initialEspacos: EspacoPublicitario[] = [
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee101',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-001',
-    produto_nome: 'Portal Facebrasil',
-    nome: 'Banner Leaderboard',
-    tipo: 'banner',
-    posicao: 'topo',
-    dimensao_largura: 728,
-    dimensao_altura: 90,
-    cpm_base: 15.00,
-    ocupacao: 72,
-    demanda: 'normal',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee102',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-001',
-    produto_nome: 'Portal Facebrasil',
-    nome: 'Banner Rectangle',
-    tipo: 'banner',
-    posicao: 'sidebar',
-    dimensao_largura: 300,
-    dimensao_altura: 250,
-    cpm_base: 12.00,
-    ocupacao: 45,
-    demanda: 'normal',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee103',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-001',
-    produto_nome: 'Portal Facebrasil',
-    nome: 'Native In-Feed',
-    tipo: 'native',
-    posicao: 'entre_conteudos',
-    cpm_base: 18.00,
-    ocupacao: 85,
-    demanda: 'alta',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee104',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-002',
-    produto_nome: 'Revista XYZ',
-    nome: 'Sponsored Article',
-    tipo: 'sponsored_content',
-    posicao: 'body',
-    cpm_base: 25.00,
-    ocupacao: 30,
-    demanda: 'baixa',
-    ativo: true,
-    created_at: '2025-02-01T10:00:00.000Z',
-  },
-  {
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee105',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-003',
-    produto_nome: 'Canal YouTube',
-    nome: 'Pre-Roll 15s',
-    tipo: 'video',
-    posicao: 'pre-roll',
-    cpm_base: 22.00,
-    ocupacao: 65,
-    demanda: 'normal',
-    ativo: true,
-    created_at: '2025-03-01T10:00:00.000Z',
-  },
-];
-
-const initialReceitas: Receita[] = [
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr01',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    periodo_ref: '2025-04',
-    valor_esperado: 20833.33,
-    valor_recebido: 20833.33,
-    status: 'reconciliado',
-    data_esperada: '2025-05-30',
-    data_recebimento: '2025-05-28',
-    created_at: '2025-04-30T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr02',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    periodo_ref: '2025-05',
-    valor_esperado: 20833.33,
-    valor_recebido: 19500.00,
-    status: 'anomalia',
-    data_esperada: '2025-06-30',
-    data_recebimento: '2025-06-28',
-    divergencia_percentual: -6.4,
-    created_at: '2025-05-31T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr03',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp2',
-    periodo_ref: '2025-04',
-    valor_esperado: 15000.00,
-    valor_recebido: 15000.00,
-    status: 'reconciliado',
-    data_esperada: '2025-05-15',
-    data_recebimento: '2025-05-14',
-    created_at: '2025-04-30T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr04',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp2',
-    periodo_ref: '2025-05',
-    valor_esperado: 15000.00,
-    valor_recebido: 15000.00,
-    status: 'reconciliado',
-    data_esperada: '2025-06-15',
-    data_recebimento: '2025-06-16',
-    created_at: '2025-05-31T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr05',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp6',
-    periodo_ref: '2025-04',
-    valor_esperado: 6000.00,
-    
-    status: 'pendente',
-    data_esperada: '2025-05-20',
-    created_at: '2025-04-30T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr06',
-    company_id: COMPANY_ALPHA,
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    periodo_ref: '2025-05',
-    valor_esperado: 20833.33,
-    valor_recebido: 20833.33,
-    status: 'reconciliado',
-    data_esperada: '2025-06-30',
-    data_recebimento: '2025-06-29',
-    created_at: '2025-05-31T10:00:00.000Z',
-  },
-];
-
-const initialAnomalies: Anomaly[] = [
-  {
-    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
-    company_id: COMPANY_ALPHA,
-    receita_id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrr02',
-    parceiro_id: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1',
-    tipo: 'valor_divergente',
-    descricao: 'Recebido R$ 19.500,00 vs esperado R$ 20.833,33 (-6.4%)',
-    severidade: 'alta',
-    score: 2,
-    metadata: {
-      valor_esperado: 20833.33,
-      valor_recebido: 19500.00,
-      divergencia_percentual: -6.4,
-    },
-    status: 'pendente_revisao',
-    created_at: '2025-06-28T10:00:00.000Z',
-  },
-];
-
-const initialMediaKits: MediaKit[] = [
-  {
-    id: 'kkkkkkkk-kkkk-4kkk-8kkk-kkkkkkkkkkkk1',
-    company_id: COMPANY_ALPHA,
-    produto_id: 'prod-001',
-    produto_nome: 'Portal Facebrasil',
-    periodo_inicio: '2025-01-01',
-    periodo_fim: '2025-04-30',
-    status: 'concluido',
-    download_url: 'https://storage.example.com/media-kits/kit-001.pdf',
-    share_url: 'https://share.example.com/kit-001',
-    share_expira_em: '2025-06-30T10:00:00.000Z',
-    created_at: '2025-05-01T10:00:00.000Z',
-    updated_at: '2025-05-02T10:00:00.000Z',
-  },
-];
-
-const initialRateCards: RateCard[] = [
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrc1',
-    company_id: COMPANY_ALPHA,
-    espaco_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee101',
-    nome: 'Leaderboard Standard',
-    cpm: 15.00,
-    modelo: 'cpm',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrc2',
-    company_id: COMPANY_ALPHA,
-    espaco_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee102',
-    nome: 'Rectangle Standard',
-    cpm: 12.00,
-    modelo: 'cpm',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-  {
-    id: 'rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrc3',
-    company_id: COMPANY_ALPHA,
-    espaco_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee103',
-    nome: 'Native Premium',
-    cpm: 18.00,
-    modelo: 'cpm',
-    ativo: true,
-    created_at: '2025-01-01T10:00:00.000Z',
-  },
-];
-
-let partners: Partner[] = [];
-let partnerEvents: PartnerEvent[] = [];
-let espacos: EspacoPublicitario[] = [];
-let receitas: Receita[] = [];
-let anomalies: Anomaly[] = [];
-let mediaKits: MediaKit[] = [];
-let rateCards: RateCard[] = [];
-
-export function resetSalesStoreForTests() {
-  partners = clone(initialPartners);
-  partnerEvents = clone(initialPartnerEvents);
-  espacos = clone(initialEspacos);
-  receitas = clone(initialReceitas);
-  anomalies = clone(initialAnomalies);
-  mediaKits = clone(initialMediaKits);
-  rateCards = clone(initialRateCards);
+function getServiceSupabase() {
+  const supabaseUrl = process.env.SUPABASE_URL!;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
+  return createClient(supabaseUrl, supabaseKey);
 }
 
-resetSalesStoreForTests();
+async function resolveUuids(context: SalesRequestContext) {
+  const supabase = getServiceSupabase();
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  
+  let userId = context.userId;
+  let companyId = context.companyId;
+  
+  // 1. Resolve Company
+  if (!uuidRegex.test(companyId)) {
+    const { data: companies } = await supabase.from('empresas').select('id').limit(1);
+    if (companies && companies[0]) {
+      companyId = companies[0].id;
+    } else {
+      const dummyId = COMPANY_ALPHA;
+      const { data: existingDummy } = await supabase.from('empresas').select('id').eq('id', dummyId).limit(1);
+      if (!existingDummy || existingDummy.length === 0) {
+        await supabase.from('empresas').insert({
+          id: dummyId,
+          nome: 'Empresa Alpha',
+          slug: 'empresa-alpha-' + Math.random().toString(36).substring(2, 7)
+        });
+      }
+      companyId = dummyId;
+    }
+  }
+  
+  // 2. Resolve User
+  if (!uuidRegex.test(userId)) {
+    try {
+      const { data: usersData } = await supabase.auth.admin.listUsers();
+      if (usersData && usersData.users && usersData.users[0]) {
+        userId = usersData.users[0].id;
+      } else {
+        userId = USER_SYSTEM;
+      }
+    } catch {
+      userId = USER_SYSTEM;
+    }
+  }
+  
+  return { userId, companyId };
+}
+
+export async function resetSalesStoreForTests() {
+  const supabase = getServiceSupabase();
+  
+  // Clean tables
+  await supabase.from('sales_partner_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_receitas').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_anomalies').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_partners').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_rate_cards').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_espacos').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('sales_media_kits').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+
+  // Insert mock spaces for performance and billing tests
+  const dummyId = COMPANY_ALPHA;
+  const { data: existingCompany } = await supabase.from('empresas').select('id').eq('id', dummyId).limit(1);
+  if (!existingCompany || existingCompany.length === 0) {
+    await supabase.from('empresas').insert({
+      id: dummyId,
+      nome: 'Empresa Alpha',
+      slug: 'empresa-alpha-test'
+    });
+  }
+
+  const espacos = [
+    {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee101',
+      company_id: COMPANY_ALPHA,
+      produto_id: 'prod-001',
+      produto_nome: 'Portal Facebrasil',
+      nome: 'Banner Leaderboard',
+      tipo: 'banner',
+      posicao: 'topo',
+      dimensao_largura: 728,
+      dimensao_altura: 90,
+      cpm_base: 15.00,
+      ocupacao: 72,
+      demanda: 'normal',
+      ativo: true,
+    },
+    {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee102',
+      company_id: COMPANY_ALPHA,
+      produto_id: 'prod-001',
+      produto_nome: 'Portal Facebrasil',
+      nome: 'Banner Rectangle',
+      tipo: 'banner',
+      posicao: 'sidebar',
+      dimensao_largura: 300,
+      dimensao_altura: 250,
+      cpm_base: 12.00,
+      ocupacao: 45,
+      demanda: 'normal',
+      ativo: true,
+    }
+  ];
+
+  await supabase.from('sales_espacos').insert(espacos);
+}
 
 export function getSalesTestCompanyIds() {
   return { alpha: COMPANY_ALPHA, user: USER_SYSTEM };
@@ -565,62 +218,56 @@ export function parsePartnersQuery(url: string): PartnersQuery {
   }
 }
 
-export function listPartners(context: SalesRequestContext, query: Partial<PartnersQuery> = {}) {
+export async function listPartners(context: SalesRequestContext, query: Partial<PartnersQuery> = {}) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
   const parsed = PartnersQuerySchema.parse(query);
 
-  const filtered = partners.filter((p) => {
-    if (p.company_id !== context.companyId) return false;
-    if (parsed.busca) {
-      const busca = parsed.busca.toLowerCase();
-      if (!p.nome.toLowerCase().includes(busca)) return false;
-    }
-    if (parsed.estagio && !parsed.estagio.includes(p.estagio)) return false;
-    if (parsed.tipo && !parsed.tipo.includes(p.tipo)) return false;
-    return true;
-  });
+  let q = supabase.from('sales_partners').select('*', { count: 'exact' }).eq('company_id', companyId);
 
-  filtered.sort((left, right) => {
-    const direction = parsed.sort_dir === 'asc' ? 1 : -1;
-    const leftValue = left[parsed.sort_by] ?? '';
-    const rightValue = right[parsed.sort_by] ?? '';
-    if (typeof leftValue === 'string' && typeof rightValue === 'string') {
-      return leftValue > rightValue ? direction : leftValue < rightValue ? -direction : 0;
-    }
-    if (typeof leftValue === 'number' && typeof rightValue === 'number') {
-      return direction * (leftValue - rightValue);
-    }
-    return 0;
-  });
+  if (parsed.busca) {
+    q = q.ilike('nome', `%${parsed.busca}%`);
+  }
+  if (parsed.estagio && parsed.estagio.length > 0) {
+    q = q.in('estagio', parsed.estagio);
+  }
+  if (parsed.tipo && parsed.tipo.length > 0) {
+    q = q.in('tipo', parsed.tipo);
+  }
+
+  const direction = parsed.sort_dir === 'asc';
+  q = q.order(parsed.sort_by, { ascending: direction });
 
   const start = (parsed.page - 1) * parsed.page_size;
-  const items = filtered.slice(start, start + parsed.page_size);
+  q = q.range(start, start + parsed.page_size - 1);
+
+  const { data, count, error } = await q;
+  if (error) throw new Error(error.message);
+
+  const items = data || [];
+  const total = count || 0;
 
   return {
     items,
     pagination: {
       page: parsed.page,
       page_size: parsed.page_size,
-      total: filtered.length,
-      total_pages: Math.ceil(filtered.length / parsed.page_size),
+      total,
+      total_pages: Math.ceil(total / parsed.page_size),
     },
   };
 }
 
-export function getPartner(context: SalesRequestContext, id: string) {
-  const partner = partners.find((p) => p.id === id && p.company_id === context.companyId);
-  if (!partner) throw new SalesValidationError('Partner not found.', 404);
-  return partner;
+export async function getPartner(context: SalesRequestContext, id: string) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data, error } = await supabase.from('sales_partners').select('*').eq('id', id).eq('company_id', companyId).single();
+  if (error || !data) throw new SalesValidationError('Partner not found.', 404);
+  return data;
 }
 
-function recordPartnerEvent(event: PartnerEvent) {
-  partnerEvents.push({
-    ...event,
-    id: event.id ?? crypto.randomUUID(),
-    created_at: event.created_at ?? now(),
-  });
-}
-
-export function ingestDealClosed(context: SalesRequestContext, data: unknown) {
+export async function ingestDealClosed(context: SalesRequestContext, data: unknown) {
   if (context.moduleSource !== 'fbr-click') {
     throw new SalesValidationError('X-Module-Source must be fbr-click for deal.closed intake.', 422);
   }
@@ -642,45 +289,58 @@ export function ingestDealClosed(context: SalesRequestContext, data: unknown) {
     throw error;
   }
 
-  const existing = partners.find(
-    (partner) =>
-      partner.company_id === context.companyId &&
-      partner.nome.toLowerCase() === payload.data.empresa_nome.toLowerCase()
-  );
+  const supabase = getServiceSupabase();
+  const { userId, companyId } = await resolveUuids(context);
 
-  if (existing) {
-    return { created: false, partner: existing };
+  const { data: existing } = await supabase
+    .from('sales_partners')
+    .select('*')
+    .eq('company_id', companyId)
+    .ilike('nome', payload.data.empresa_nome)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    return { created: false, partner: existing[0] };
   }
 
-  const partner: Partner = {
+  const partner = {
     id: crypto.randomUUID(),
-    company_id: context.companyId,
+    company_id: companyId,
     nome: payload.data.empresa_nome,
     tipo: 'patrocinio_direto',
     estagio: 'onboarding',
     contato_nome: payload.data.contato_nome,
     contato_email: payload.data.contato_email,
-    contato_telefone: payload.data.dados_cliente.telefone,
-    site: payload.data.dados_cliente.site,
-    cnpj: payload.data.dados_cliente.cnpj,
+    contato_telefone: payload.data.dados_cliente?.telefone,
+    site: payload.data.dados_cliente?.site,
+    cnpj: payload.data.dados_cliente?.cnpj,
     pais: 'Brasil',
     valor_estimado: payload.data.valor_estimado,
     sla_pagamento: 30,
     observacoes: payload.data.produto_fechado,
-    owner_id: context.userId,
-    created_by: context.userId,
+    owner_id: userId,
+    created_by: userId,
     created_at: now(),
     updated_at: now(),
   };
 
-  partners.push(partner);
+  const { data: createdPartner, error: insertError } = await supabase
+    .from('sales_partners')
+    .insert(partner)
+    .select()
+    .single();
 
-  recordPartnerEvent({
-    partner_id: partner.id!,
+  if (insertError) throw new Error(insertError.message);
+
+  const event = {
+    id: crypto.randomUUID(),
+    partner_id: createdPartner.id,
+    company_id: companyId,
     tipo: 'transicao_estagio',
+    de: null,
     para: 'onboarding',
     actor_type: 'sistema',
-    actor_id: context.userId,
+    actor_id: userId,
     actor_nome: 'FBR-Click',
     descricao: `Deal fechado importado do Click para onboarding: ${payload.data.produto_fechado}`,
     metadata: {
@@ -689,51 +349,73 @@ export function ingestDealClosed(context: SalesRequestContext, data: unknown) {
       before: null,
       after: { estagio: 'onboarding', valor_estimado: payload.data.valor_estimado },
     },
-  });
+    created_at: now(),
+  };
 
-  return { created: true, partner };
+  const { error: eventError } = await supabase.from('sales_partner_events').insert(event);
+  if (eventError) throw new Error(eventError.message);
+
+  return { created: true, partner: createdPartner };
 }
 
-export function createPartner(context: SalesRequestContext, data: unknown) {
+export async function createPartner(context: SalesRequestContext, data: unknown) {
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
+  const supabase = getServiceSupabase();
+  const { userId, companyId } = await resolveUuids(context);
+
   try {
     const validated = PartnerSchema.parse({
       ...data,
-      company_id: context.companyId,
-      created_by: context.userId,
+      company_id: companyId,
+      created_by: userId,
       created_at: now(),
       updated_at: now(),
       id: crypto.randomUUID(),
     });
 
-    const exists = partners.some(
-      (p) =>
-        p.company_id === validated.company_id &&
-        p.nome.toLowerCase() === validated.nome.toLowerCase() &&
-        p.tipo === validated.tipo
-    );
-    if (exists) {
+    const { data: exists } = await supabase
+      .from('sales_partners')
+      .select('id')
+      .eq('company_id', companyId)
+      .ilike('nome', validated.nome)
+      .eq('tipo', validated.tipo)
+      .limit(1);
+
+    if (exists && exists.length > 0) {
       throw new SalesValidationError('Partner with this name and type already exists.', 409);
     }
 
-    partners.push(validated);
+    const { data: created, error: insertError } = await supabase
+      .from('sales_partners')
+      .insert(validated)
+      .select()
+      .single();
 
-    recordPartnerEvent({
-      partner_id: validated.id!,
+    if (insertError) throw new Error(insertError.message);
+
+    const event = {
+      id: crypto.randomUUID(),
+      partner_id: created.id!,
+      company_id: companyId,
       tipo: 'transicao_estagio',
-      de: undefined,
+      de: null,
       para: 'prospect',
       actor_type: 'humano',
-      actor_id: context.userId,
+      actor_id: userId,
       descricao: 'Parceiro criado',
+      metadata: {},
       created_at: now(),
-    });
+    };
 
-    return validated;
+    const { error: eventError } = await supabase.from('sales_partner_events').insert(event);
+    if (eventError) throw new Error(eventError.message);
+
+    return created;
   } catch (error) {
+    if (error instanceof SalesValidationError) throw error;
     if (error instanceof z.ZodError) {
       const hasMissingRequired = error.issues.some(
         (issue) => issue.code === 'invalid_type' && issue.received === 'undefined'
@@ -748,9 +430,11 @@ export function createPartner(context: SalesRequestContext, data: unknown) {
   }
 }
 
-export function updatePartner(context: SalesRequestContext, id: string, data: unknown) {
-  const partner = partners.find((p) => p.id === id && p.company_id === context.companyId);
-  if (!partner) throw new SalesValidationError('Partner not found.', 404);
+export async function updatePartner(context: SalesRequestContext, id: string, data: unknown) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  await getPartner(context, id); // validates exists and company isolation
 
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
@@ -758,8 +442,21 @@ export function updatePartner(context: SalesRequestContext, id: string, data: un
 
   try {
     const validated = PartnerSchema.partial().parse(data);
-    Object.assign(partner, validated, { updated_at: now() });
-    return partner;
+    const updatePayload = {
+      ...validated,
+      updated_at: now(),
+    };
+
+    const { data: updated, error: updateError } = await supabase
+      .from('sales_partners')
+      .update(updatePayload)
+      .eq('id', id)
+      .eq('company_id', companyId)
+      .select()
+      .single();
+
+    if (updateError) throw new Error(updateError.message);
+    return updated;
   } catch (error) {
     if (error instanceof z.ZodError) {
       throw new SalesValidationError('Payload validation failed.', 422, error.issues);
@@ -768,19 +465,21 @@ export function updatePartner(context: SalesRequestContext, id: string, data: un
   }
 }
 
-export function transitionPartnerStage(
+export async function transitionPartnerStage(
   context: SalesRequestContext,
   partnerId: string,
   body: TransitionStageBody
 ) {
-  const partner = partners.find((p) => p.id === partnerId && p.company_id === context.companyId);
-  if (!partner) throw new SalesValidationError('Partner not found.', 404);
+  const supabase = getServiceSupabase();
+  const { userId, companyId } = await resolveUuids(context);
+
+  const partner = await getPartner(context, partnerId);
 
   const parsed = TransitionStageBodySchema.parse(body);
   const currentStage = partner.estagio;
   const targetStage = parsed.para;
 
-  const allowedTransitions = VALID_TRANSITIONS[currentStage];
+  const allowedTransitions = VALID_TRANSITIONS[currentStage as PartnerStage];
   if (!allowedTransitions.includes(targetStage)) {
     throw new SalesValidationError(
       `Invalid transition from '${currentStage}' to '${targetStage}'. Allowed: ${allowedTransitions.join(', ')}`,
@@ -841,86 +540,71 @@ export function transitionPartnerStage(
 
   const beforeSnapshot = clone(partner);
   const previousStage = partner.estagio;
-  partner.estagio = targetStage;
-  partner.updated_at = now();
 
-  recordPartnerEvent({
+  const { data: updated, error: updateError } = await supabase
+    .from('sales_partners')
+    .update({
+      estagio: targetStage,
+      updated_at: now(),
+    })
+    .eq('id', partnerId)
+    .eq('company_id', companyId)
+    .select()
+    .single();
+
+  if (updateError) throw new Error(updateError.message);
+
+  const event = {
+    id: crypto.randomUUID(),
     partner_id: partnerId,
+    company_id: companyId,
     tipo: 'transicao_estagio',
     de: previousStage,
     para: targetStage,
     actor_type: 'humano',
-    actor_id: context.userId,
+    actor_id: userId,
     descricao: parsed.descricao || `Transicao de ${previousStage} para ${targetStage}`,
     metadata: {
       ...parsed.metadata,
       before: beforeSnapshot,
-      after: clone(partner),
+      after: clone(updated),
     },
     created_at: now(),
-  });
+  };
 
-  return partner;
+  const { error: eventError } = await supabase.from('sales_partner_events').insert(event);
+  if (eventError) throw new Error(eventError.message);
 
-  /*
-  {
-  if (targetStage === 'negociacao' && (!partner.contato_nome || !partner.contato_email)) {
-    throw new SalesValidationError(
-      'Cannot transition to NEGOTIATION without contact name and email.',
-      400
-    );
-  }
-
-  if (targetStage === 'contract' && !parsed.metadata?.proposta_aceita) {
-    throw new SalesValidationError(
-      'Cannot transition to CONTRACT without accepted proposal.',
-      400
-    );
-  }
-
-  if (targetStage === 'contract' && !partner.data_contrato) {
-    throw new SalesValidationError(
-      'Cannot transition to CONTRACT without contract date.',
-      400
-    );
-  }
-
-  if (targetStage === 'active' && !parsed.metadata?.checklist_concluido) {
-    throw new SalesValidationError(
-      'Cannot transition to ACTIVE without onboarding checklist completion.',
-      400
-    );
-  }
-
-  const previousStage = partner.estagio;
-  partner.estagio = targetStage;
-  partner.updated_at = now();
-
-  partnerEvents.push({
-    id: crypto.randomUUID(),
-    partner_id: partnerId,
-    tipo: 'transicao_estagio',
-    de: previousStage,
-    para: targetStage,
-    actor_type: 'humano',
-    actor_id: context.userId,
-    descricao: parsed.descricao || `Transição de ${previousStage} para ${targetStage}`,
-    metadata: parsed.metadata,
-    created_at: now(),
-  });
-
-  return partner;
-  }
-  */
+  return updated;
 }
 
-export function listPartnerEvents(context: SalesRequestContext, partnerId: string) {
-  const partner = partners.find((p) => p.id === partnerId && p.company_id === context.companyId);
-  if (!partner) throw new SalesValidationError('Partner not found.', 404);
+export async function listPartnerEvents(context: SalesRequestContext, partnerId: string) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
 
-  return partnerEvents
-    .filter((e) => e.partner_id === partnerId)
-    .sort((a, b) => new Date(b.created_at!).getTime() - new Date(a.created_at!).getTime());
+  await getPartner(context, partnerId); // verifies partner exists in company context
+
+  const { data, error } = await supabase
+    .from('sales_partner_events')
+    .select('*')
+    .eq('partner_id', partnerId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((e) => ({
+    id: e.id,
+    partner_id: e.partner_id,
+    tipo: e.tipo,
+    de: e.de,
+    para: e.para,
+    actor_type: e.actor_type,
+    actor_id: e.actor_id,
+    actor_nome: e.actor_nome,
+    descricao: e.descricao,
+    metadata: e.metadata,
+    created_at: e.created_at,
+  }));
 }
 
 export function calculateCpmDinamico(cpmBase: number, ocupacao: number, demanda: string = 'normal'): number {
@@ -944,43 +628,71 @@ export function calculateCpmDinamico(cpmBase: number, ocupacao: number, demanda:
   return Math.round(cpmBase * multOcupacao * (multDemanda[demanda] || 1.0) * 100) / 100;
 }
 
-export function listEspacos(context: SalesRequestContext, includeInactive: boolean = false) {
-  let filtered = espacos.filter((e) => e.company_id === context.companyId);
+export async function listEspacos(context: SalesRequestContext, includeInactive: boolean = false) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  let q = supabase.from('sales_espacos').select('*').eq('company_id', companyId);
   if (!includeInactive) {
-    filtered = filtered.filter((e) => e.ativo);
+    q = q.eq('ativo', true);
   }
-  return filtered.map((e) => ({
+
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((e) => ({
     ...e,
-    cpm_dinamico: calculateCpmDinamico(e.cpm_base, e.ocupacao, e.demanda),
+    cpm_dinamico: calculateCpmDinamico(Number(e.cpm_base), e.ocupacao, e.demanda),
   }));
 }
 
-export function getEspaco(context: SalesRequestContext, id: string) {
-  const espaco = espacos.find((e) => e.id === id && e.company_id === context.companyId);
-  if (!espaco) throw new SalesValidationError('Espaço not found.', 404);
+export async function getEspaco(context: SalesRequestContext, id: string) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data, error } = await supabase
+    .from('sales_espacos')
+    .select('*')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .single();
+
+  if (error || !data) throw new SalesValidationError('Espaço not found.', 404);
+
   return {
-    ...espaco,
-    cpm_dinamico: calculateCpmDinamico(espaco.cpm_base, espaco.ocupacao, espaco.demanda),
+    ...data,
+    cpm_dinamico: calculateCpmDinamico(Number(data.cpm_base), data.ocupacao, data.demanda),
   };
 }
 
-export function createEspaco(context: SalesRequestContext, data: unknown) {
+export async function createEspaco(context: SalesRequestContext, data: unknown) {
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
   try {
     const validated = EspacoPublicitarioSchema.parse({
       ...data,
-      company_id: context.companyId,
+      company_id: companyId,
       created_at: now(),
       updated_at: now(),
       id: crypto.randomUUID(),
     });
-    espacos.push(validated);
+
+    const { data: created, error } = await supabase
+      .from('sales_espacos')
+      .insert(validated)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
     return {
-      ...validated,
-      cpm_dinamico: calculateCpmDinamico(validated.cpm_base, validated.ocupacao, validated.demanda),
+      ...created,
+      cpm_dinamico: calculateCpmDinamico(Number(created.cpm_base), created.ocupacao, created.demanda),
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -990,9 +702,11 @@ export function createEspaco(context: SalesRequestContext, data: unknown) {
   }
 }
 
-export function updateEspaco(context: SalesRequestContext, id: string, data: unknown) {
-  const espaco = espacos.find((e) => e.id === id && e.company_id === context.companyId);
-  if (!espaco) throw new SalesValidationError('Espaço not found.', 404);
+export async function updateEspaco(context: SalesRequestContext, id: string, data: unknown) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  await getEspaco(context, id); // validates exists and company context
 
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
@@ -1000,10 +714,24 @@ export function updateEspaco(context: SalesRequestContext, id: string, data: unk
 
   try {
     const validated = EspacoPublicitarioSchema.partial().parse(data);
-    Object.assign(espaco, validated, { updated_at: now() });
+    const updatePayload = {
+      ...validated,
+      updated_at: now(),
+    };
+
+    const { data: updated, error } = await supabase
+      .from('sales_espacos')
+      .update(updatePayload)
+      .eq('id', id)
+      .eq('company_id', companyId)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
     return {
-      ...espaco,
-      cpm_dinamico: calculateCpmDinamico(espaco.cpm_base, espaco.ocupacao, espaco.demanda),
+      ...updated,
+      cpm_dinamico: calculateCpmDinamico(Number(updated.cpm_base), updated.ocupacao, updated.demanda),
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -1013,66 +741,88 @@ export function updateEspaco(context: SalesRequestContext, id: string, data: unk
   }
 }
 
-export function getEspacoPerformance(context: SalesRequestContext, id: string) {
-  const espaco = espacos.find((e) => e.id === id && e.company_id === context.companyId);
-  if (!espaco) throw new SalesValidationError('Espaço not found.', 404);
+export async function getEspacoPerformance(context: SalesRequestContext, id: string) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const espaco = await getEspaco(context, id);
 
   const nowDate = new Date();
-  const receita30 = receitas.filter((r) => {
-    const data = new Date(r.created_at!);
-    const diff = (nowDate.getTime() - data.getTime()) / (1000 * 60 * 60 * 24);
-    return r.parceiro_id && diff <= 30;
-  });
+  const date30 = new Date(nowDate.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const date60 = new Date(nowDate.getTime() - 60 * 24 * 60 * 60 * 1000).toISOString();
 
-  const receita60 = receitas.filter((r) => {
-    const data = new Date(r.created_at!);
-    const diff = (nowDate.getTime() - data.getTime()) / (1000 * 60 * 60 * 24);
-    return r.parceiro_id && diff <= 60;
-  });
+  const { data: receitas30 } = await supabase
+    .from('sales_receitas')
+    .select('valor_recebido')
+    .eq('company_id', companyId)
+    .gte('created_at', date30);
 
-  const receita90 = receita60;
+  const { data: receitas60 } = await supabase
+    .from('sales_receitas')
+    .select('valor_recebido')
+    .eq('company_id', companyId)
+    .gte('created_at', date60);
+
+  const revenue30 = receitas30?.reduce((sum, r) => sum + (Number(r.valor_recebido) || 0), 0) || 0;
+  const revenue60 = receitas60?.reduce((sum, r) => sum + (Number(r.valor_recebido) || 0), 0) || 0;
 
   return {
     espaco_id: id,
-    cpm_medio: espaco.cpm_base,
+    cpm_medio: Number(espaco.cpm_base),
     fill_rate: espaco.ocupacao / 100,
-    revenue_30_dias: receita30.reduce((sum, r) => sum + (r.valor_recebido || 0), 0),
-    revenue_60_dias: receita60.reduce((sum, r) => sum + (r.valor_recebido || 0), 0),
-    revenue_90_dias: receita90.reduce((sum, r) => sum + (r.valor_recebido || 0), 0),
+    revenue_30_dias: revenue30,
+    revenue_60_dias: revenue60,
+    revenue_90_dias: revenue60,
   };
 }
 
-export function listReceitas(context: SalesRequestContext, filters?: { status?: string; parceiro_id?: string; periodo?: string }) {
-  let filtered = receitas.filter((r) => r.company_id === context.companyId);
+export async function listReceitas(context: SalesRequestContext, filters?: { status?: string; parceiro_id?: string; periodo?: string }) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  let q = supabase.from('sales_receitas').select('*').eq('company_id', companyId);
 
   if (filters?.status) {
-    filtered = filtered.filter((r) => r.status === filters.status);
+    q = q.eq('status', filters.status);
   }
   if (filters?.parceiro_id) {
-    filtered = filtered.filter((r) => r.parceiro_id === filters.parceiro_id);
+    q = q.eq('parceiro_id', filters.parceiro_id);
   }
   if (filters?.periodo) {
-    filtered = filtered.filter((r) => r.periodo_ref === filters.periodo);
+    q = q.eq('periodo_ref', filters.periodo);
   }
 
-  return filtered.sort((a, b) => new Date(b.created_at!).getTime() - new Date(a.created_at!).getTime());
+  const { data, error } = await q.order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+
+  return data || [];
 }
 
-export function createReceita(context: SalesRequestContext, data: unknown) {
+export async function createReceita(context: SalesRequestContext, data: unknown) {
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
   try {
     const validated = ReceitaSchema.parse({
       ...data,
-      company_id: context.companyId,
+      company_id: companyId,
       created_at: now(),
       updated_at: now(),
       id: crypto.randomUUID(),
     });
-    receitas.push(validated);
-    return validated;
+
+    const { data: created, error } = await supabase
+      .from('sales_receitas')
+      .insert(validated)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return created;
   } catch (error) {
     if (error instanceof z.ZodError) {
       throw new SalesValidationError('Payload validation failed.', 422, error.issues);
@@ -1081,14 +831,29 @@ export function createReceita(context: SalesRequestContext, data: unknown) {
   }
 }
 
-export function buildPaymentReceivedForward(context: SalesRequestContext, receitaId: string): PaymentReceivedForward {
-  const receita = receitas.find((item) => item.id === receitaId && item.company_id === context.companyId);
-  if (!receita) {
+export async function buildPaymentReceivedForward(context: SalesRequestContext, receitaId: string): Promise<PaymentReceivedForward> {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data: receita, error: rError } = await supabase
+    .from('sales_receitas')
+    .select('*')
+    .eq('id', receitaId)
+    .eq('company_id', companyId)
+    .single();
+
+  if (rError || !receita) {
     throw new SalesValidationError('Receita not found.', 404);
   }
 
-  const partner = partners.find((item) => item.id === receita.parceiro_id && item.company_id === context.companyId);
-  if (!partner) {
+  const { data: partner, error: pError } = await supabase
+    .from('sales_partners')
+    .select('*')
+    .eq('id', receita.parceiro_id)
+    .eq('company_id', companyId)
+    .single();
+
+  if (pError || !partner) {
     throw new SalesValidationError('Partner not found for receita.', 404);
   }
 
@@ -1097,13 +862,13 @@ export function buildPaymentReceivedForward(context: SalesRequestContext, receit
     data: {
       parceiro_id: partner.id!,
       parceiro_nome: partner.nome,
-      empresa_id: context.companyId,
-      valor: receita.valor_recebido ?? receita.valor_esperado,
+      empresa_id: companyId,
+      valor: Number(receita.valor_recebido ?? receita.valor_esperado),
       moeda: 'BRL',
       periodo_ref: receita.periodo_ref,
       data_recebimento: receita.data_recebimento ?? now(),
       tipo_parceria: partner.ad_network ?? partner.tipo,
-      notas: receita.observacoes,
+      notas: receita.observacoes ?? undefined,
     },
   };
 }
@@ -1163,25 +928,39 @@ export async function emitPaymentReceivedEvent(
   }
 }
 
-export function runReconciliation(context: SalesRequestContext): ReconciliationResult {
+export async function runReconciliation(context: SalesRequestContext): Promise<ReconciliationResult> {
   const TOLERANCE_PERCENTAGE = 5;
   const TOLERANCE_ABSOLUTE = 50;
   const PAYMENT_WINDOW_DAYS = 5;
+
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
 
   let processadas = 0;
   let reconciliadas = 0;
   let anomaliasEncontradas = 0;
 
-  const pendentes = receitas.filter((r) => r.company_id === context.companyId && r.status === 'pendente');
+  const { data: pendentes, error } = await supabase
+    .from('sales_receitas')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('status', 'pendente');
 
-  for (const receita of pendentes) {
+  if (error) throw new Error(error.message);
+
+  for (const receita of (pendentes || [])) {
     processadas++;
 
-    const partner = partners.find((p) => p.id === receita.parceiro_id);
+    const { data: partner } = await supabase
+      .from('sales_partners')
+      .select('id, nome')
+      .eq('id', receita.parceiro_id)
+      .single();
+
     if (!partner) {
-      anomalies.push({
+      const anomaly = {
         id: crypto.randomUUID(),
-        company_id: context.companyId,
+        company_id: companyId,
         receita_id: receita.id,
         parceiro_id: receita.parceiro_id,
         tipo: 'ausencia_dados',
@@ -1190,42 +969,62 @@ export function runReconciliation(context: SalesRequestContext): ReconciliationR
         score: 1,
         status: 'pendente_revisao',
         created_at: now(),
-      });
+      };
+
+      await supabase.from('sales_anomalies').insert(anomaly);
       anomaliasEncontradas++;
       continue;
     }
 
     if (receita.valor_recebido !== undefined && receita.valor_recebido !== null) {
-      const divergencia = receita.valor_recebido - receita.valor_esperado;
-      const divergenciaPercentual = Math.abs(divergencia / receita.valor_esperado * 100);
+      const valorRecebido = Number(receita.valor_recebido);
+      const valorEsperado = Number(receita.valor_esperado);
+      const divergencia = valorRecebido - valorEsperado;
+      const divergenciaPercentual = Math.abs((divergencia / valorEsperado) * 100);
 
       if (divergenciaPercentual > TOLERANCE_PERCENTAGE || Math.abs(divergencia) > TOLERANCE_ABSOLUTE) {
-        receita.status = 'anomalia';
-        receita.divergencia_percentual = Number((divergenciaPercentual * -1).toFixed(1));
+        const divPercentual = Number((divergenciaPercentual * -1).toFixed(1));
+
+        await supabase
+          .from('sales_receitas')
+          .update({
+            status: 'anomalia',
+            divergencia_percentual: divPercentual,
+            updated_at: now(),
+          })
+          .eq('id', receita.id);
 
         const score = calculateAnomalyScore(divergenciaPercentual, false, false, 0);
         const severidade = calculateAnomalySeverity(score);
 
-        anomalies.push({
+        const anomaly = {
           id: crypto.randomUUID(),
-          company_id: context.companyId,
+          company_id: companyId,
           receita_id: receita.id,
           parceiro_id: receita.parceiro_id,
           tipo: 'valor_divergente',
-          descricao: `Recebido R$ ${receita.valor_recebido.toFixed(2)} vs esperado R$ ${receita.valor_esperado.toFixed(2)} (${receita.divergencia_percentual.toFixed(1)}%)`,
+          descricao: `Recebido R$ ${valorRecebido.toFixed(2)} vs esperado R$ ${valorEsperado.toFixed(2)} (${divPercentual.toFixed(1)}%)`,
           severidade,
           score,
           metadata: {
-            valor_esperado: receita.valor_esperado,
-            valor_recebido: receita.valor_recebido,
-            divergencia_percentual: receita.divergencia_percentual,
+            valor_esperado: valorEsperado,
+            valor_recebido: valorRecebido,
+            divergencia_percentual: divPercentual,
           },
           status: 'pendente_revisao',
           created_at: now(),
-        });
+        };
+
+        await supabase.from('sales_anomalies').insert(anomaly);
         anomaliasEncontradas++;
       } else {
-        receita.status = 'reconciliado';
+        await supabase
+          .from('sales_receitas')
+          .update({
+            status: 'reconciliado',
+            updated_at: now(),
+          })
+          .eq('id', receita.id);
         reconciliadas++;
       }
     } else {
@@ -1234,10 +1033,17 @@ export function runReconciliation(context: SalesRequestContext): ReconciliationR
       const diffDias = (dataAtual.getTime() - dataEsperada.getTime()) / (1000 * 60 * 60 * 24);
 
       if (diffDias > PAYMENT_WINDOW_DAYS) {
-        receita.status = 'anomalia';
-        anomalies.push({
+        await supabase
+          .from('sales_receitas')
+          .update({
+            status: 'anomalia',
+            updated_at: now(),
+          })
+          .eq('id', receita.id);
+
+        const anomaly = {
           id: crypto.randomUUID(),
-          company_id: context.companyId,
+          company_id: companyId,
           receita_id: receita.id,
           parceiro_id: receita.parceiro_id,
           tipo: 'atraso_pagamento',
@@ -1250,7 +1056,9 @@ export function runReconciliation(context: SalesRequestContext): ReconciliationR
           },
           status: 'pendente_revisao',
           created_at: now(),
-        });
+        };
+
+        await supabase.from('sales_anomalies').insert(anomaly);
         anomaliasEncontradas++;
       }
     }
@@ -1286,74 +1094,122 @@ function calculateAnomalySeverity(score: number): AnomalySeverity {
   return 'baixa';
 }
 
-export function listAnomalies(context: SalesRequestContext, filters?: { tipo?: string; severidade?: string; status?: string }) {
-  let filtered = anomalies.filter((a) => a.company_id === context.companyId);
+export async function listAnomalies(context: SalesRequestContext, filters?: { tipo?: string; severidade?: string; status?: string }) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  let q = supabase.from('sales_anomalies').select('*').eq('company_id', companyId);
 
   if (filters?.tipo) {
-    filtered = filtered.filter((a) => a.tipo === filters.tipo);
+    q = q.eq('tipo', filters.tipo);
   }
   if (filters?.severidade) {
-    filtered = filtered.filter((a) => a.severidade === filters.severidade);
+    q = q.eq('severidade', filters.severidade);
   }
   if (filters?.status) {
-    filtered = filtered.filter((a) => a.status === filters.status);
+    q = q.eq('status', filters.status);
   }
 
-  return filtered.sort((a, b) => new Date(b.created_at!).getTime() - new Date(a.created_at!).getTime());
+  const { data, error } = await q.order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+
+  return data || [];
 }
 
-export function reviewAnomaly(context: SalesRequestContext, anomalyId: string, body: AnomalyReviewBody) {
-  const anomaly = anomalies.find((a) => a.id === anomalyId && a.company_id === context.companyId);
-  if (!anomaly) throw new SalesValidationError('Anomaly not found.', 404);
+export async function reviewAnomaly(context: SalesRequestContext, anomalyId: string, body: AnomalyReviewBody) {
+  const supabase = getServiceSupabase();
+  const { userId, companyId } = await resolveUuids(context);
+
+  const { data: anomaly, error: findError } = await supabase
+    .from('sales_anomalies')
+    .select('*')
+    .eq('id', anomalyId)
+    .eq('company_id', companyId)
+    .single();
+
+  if (findError || !anomaly) throw new SalesValidationError('Anomaly not found.', 404);
 
   if (anomaly.status !== 'pendente_revisao') {
     throw new SalesValidationError('Anomaly already reviewed.', 409);
   }
 
   const parsed = AnomalyReviewBodySchema.parse(body);
-
+  let targetStatus = 'pendente_revisao';
   if (parsed.acao === 'aprovar') {
-    anomaly.status = 'aprovada';
+    targetStatus = 'aprovada';
   } else if (parsed.acao === 'rejeitar') {
-    anomaly.status = 'rejeitada';
-  } else {
-    anomaly.status = 'pendente_revisao';
+    targetStatus = 'rejeitada';
   }
 
-  anomaly.revisao_observacao = parsed.observacao;
-  anomaly.revisado_por = context.userId;
-  anomaly.revisado_em = now();
+  const { data: updatedAnomaly, error: updateError } = await supabase
+    .from('sales_anomalies')
+    .update({
+      status: targetStatus,
+      revisao_observacao: parsed.observacao,
+      revisado_por: userId,
+      revisado_em: now(),
+    })
+    .eq('id', anomalyId)
+    .eq('company_id', companyId)
+    .select()
+    .single();
 
-  const partner = partners.find((p) => p.id === anomaly.parceiro_id);
+  if (updateError) throw new Error(updateError.message);
+
+  const { data: partner } = await supabase
+    .from('sales_partners')
+    .select('id')
+    .eq('id', anomaly.parceiro_id)
+    .single();
+
   if (partner) {
-    partnerEvents.push({
+    const event = {
       id: crypto.randomUUID(),
-      partner_id: partner.id!,
+      partner_id: partner.id,
+      company_id: companyId,
       tipo: 'anomalia_detectada',
       actor_type: 'humano',
-      actor_id: context.userId,
+      actor_id: userId,
       descricao: `Anomalia ${anomaly.tipo} revisada: ${parsed.acao}`,
       metadata: { anomaly_id: anomalyId, observacao: parsed.observacao },
       created_at: now(),
-    });
+    };
+    await supabase.from('sales_partner_events').insert(event);
   }
 
-  return anomaly;
+  return updatedAnomaly;
 }
 
-export function listMediaKits(context: SalesRequestContext) {
-  return mediaKits
-    .filter((m) => m.company_id === context.companyId)
-    .sort((a, b) => new Date(b.created_at!).getTime() - new Date(a.created_at!).getTime());
+export async function listMediaKits(context: SalesRequestContext) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data, error } = await supabase
+    .from('sales_media_kits')
+    .select('*')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
 }
 
-export function getMediaKit(context: SalesRequestContext, id: string) {
-  const mediaKit = mediaKits.find((m) => m.id === id && m.company_id === context.companyId);
-  if (!mediaKit) throw new SalesValidationError('Media Kit not found.', 404);
-  return mediaKit;
+export async function getMediaKit(context: SalesRequestContext, id: string) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data, error } = await supabase
+    .from('sales_media_kits')
+    .select('*')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .single();
+
+  if (error || !data) throw new SalesValidationError('Media Kit not found.', 404);
+  return data;
 }
 
-export function createMediaKit(context: SalesRequestContext, body: unknown) {
+export async function createMediaKit(context: SalesRequestContext, body: unknown) {
   const parsed = MediaKitCreateBodySchema.parse(body);
 
   const periodoInicio = new Date(parsed.periodo_inicio);
@@ -1364,22 +1220,26 @@ export function createMediaKit(context: SalesRequestContext, body: unknown) {
     throw new SalesValidationError('Período mínimo de 30 dias necessário para gerar media kit.', 400);
   }
 
-  const existing = mediaKits.find(
-    (m) =>
-      m.company_id === context.companyId &&
-      m.produto_id === parsed.produto_id &&
-      m.periodo_inicio === parsed.periodo_inicio &&
-      m.periodo_fim === parsed.periodo_fim &&
-      m.status === 'concluido'
-  );
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
 
-  if (existing) {
-    return existing;
+  const { data: existing } = await supabase
+    .from('sales_media_kits')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('produto_id', parsed.produto_id)
+    .eq('periodo_inicio', parsed.periodo_inicio)
+    .eq('periodo_fim', parsed.periodo_fim)
+    .eq('status', 'concluido')
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    return existing[0];
   }
 
-  const mediaKit: MediaKit = {
+  const mediaKit = {
     id: crypto.randomUUID(),
-    company_id: context.companyId,
+    company_id: companyId,
     produto_id: parsed.produto_id,
     produto_nome: `Produto ${parsed.produto_id}`,
     periodo_inicio: parsed.periodo_inicio,
@@ -1392,14 +1252,44 @@ export function createMediaKit(context: SalesRequestContext, body: unknown) {
     updated_at: now(),
   };
 
-  mediaKits.push(mediaKit);
-  return mediaKit;
+  const { data: created, error } = await supabase
+    .from('sales_media_kits')
+    .insert(mediaKit)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return created;
 }
 
-export function getDashboardKpis(context: SalesRequestContext): DashboardKpis {
-  const companyPartners = partners.filter((p) => p.company_id === context.companyId);
-  const companyReceitas = receitas.filter((r) => r.company_id === context.companyId);
-  const companyAnomalies = anomalies.filter((a) => a.company_id === context.companyId);
+export async function getDashboardKpis(context: SalesRequestContext): Promise<DashboardKpis> {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data: partnersData } = await supabase
+    .from('sales_partners')
+    .select('*')
+    .eq('company_id', companyId);
+
+  const { data: receitasData } = await supabase
+    .from('sales_receitas')
+    .select('*')
+    .eq('company_id', companyId);
+
+  const { data: anomaliesData } = await supabase
+    .from('sales_anomalies')
+    .select('*')
+    .eq('company_id', companyId);
+
+  const { data: espacosData } = await supabase
+    .from('sales_espacos')
+    .select('*')
+    .eq('company_id', companyId);
+
+  const companyPartners = partnersData || [];
+  const companyReceitas = receitasData || [];
+  const companyAnomalies = anomaliesData || [];
+  const companyEspacos = espacosData || [];
 
   const nowDate = new Date();
   const currentMonth = nowDate.toISOString().substring(0, 7);
@@ -1408,11 +1298,11 @@ export function getDashboardKpis(context: SalesRequestContext): DashboardKpis {
 
   const revenueMes = companyReceitas
     .filter((r) => r.periodo_ref === currentMonth && r.status === 'reconciliado')
-    .reduce((sum, r) => sum + (r.valor_recebido || 0), 0);
+    .reduce((sum, r) => sum + (Number(r.valor_recebido) || 0), 0);
 
   const revenueMesAnterior = companyReceitas
     .filter((r) => r.periodo_ref === lastMonth && r.status === 'reconciliado')
-    .reduce((sum, r) => sum + (r.valor_recebido || 0), 0);
+    .reduce((sum, r) => sum + (Number(r.valor_recebido) || 0), 0);
 
   const variacao = revenueMesAnterior > 0 ? ((revenueMes - revenueMesAnterior) / revenueMesAnterior) * 100 : 0;
 
@@ -1432,7 +1322,6 @@ export function getDashboardKpis(context: SalesRequestContext): DashboardKpis {
 
   const forecast = revenueMes * 1.08;
 
-  const companyEspacos = espacos.filter((e) => e.company_id === context.companyId);
   const ocupacaoMedia =
     companyEspacos.length > 0
       ? companyEspacos.reduce((sum, e) => sum + e.ocupacao, 0) / companyEspacos.length
@@ -1461,25 +1350,45 @@ export function getDashboardKpis(context: SalesRequestContext): DashboardKpis {
   };
 }
 
-export function listRateCards(context: SalesRequestContext) {
-  return rateCards.filter((r) => r.company_id === context.companyId && r.ativo);
+export async function listRateCards(context: SalesRequestContext) {
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
+  const { data, error } = await supabase
+    .from('sales_rate_cards')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('ativo', true);
+
+  if (error) throw new Error(error.message);
+  return data || [];
 }
 
-export function createRateCard(context: SalesRequestContext, data: unknown) {
+export async function createRateCard(context: SalesRequestContext, data: unknown) {
   if (typeof data !== 'object' || data === null) {
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
+  const supabase = getServiceSupabase();
+  const { companyId } = await resolveUuids(context);
+
   try {
     const validated = RateCardSchema.parse({
       ...data,
-      company_id: context.companyId,
+      company_id: companyId,
       created_at: now(),
       updated_at: now(),
       id: crypto.randomUUID(),
     });
-    rateCards.push(validated);
-    return validated;
+
+    const { data: created, error } = await supabase
+      .from('sales_rate_cards')
+      .insert(validated)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return created;
   } catch (error) {
     if (error instanceof z.ZodError) {
       throw new SalesValidationError('Payload validation failed.', 422, error.issues);

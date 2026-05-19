@@ -8,7 +8,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (contextOr instanceof Response) return contextOr;
 
   try {
-    const parceiro = transitionPartnerStage(contextOr, id, await request.json());
+    const parceiro = await transitionPartnerStage(contextOr, id, await request.json());
     return jsonSuccess(parceiro);
   } catch (error) {
     return jsonError(error);

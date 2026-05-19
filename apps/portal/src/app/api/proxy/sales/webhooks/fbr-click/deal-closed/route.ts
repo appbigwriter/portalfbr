@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const body = await request.text();
     validateSalesClickWebhookSignature(body, request.headers.get('x-webhook-signature'), secret);
 
-    const result = ingestDealClosed({ ...context, moduleSource: 'fbr-click' }, JSON.parse(body));
+    const result = await ingestDealClosed({ ...context, moduleSource: 'fbr-click' }, JSON.parse(body));
     return jsonSuccess(result.partner, { status: result.created ? 201 : 200 });
   } catch (error) {
     return jsonError(error);

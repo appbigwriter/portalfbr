@@ -443,3 +443,12 @@ async function appendHistory(
     metadata: metadata || {}
   });
 }
+
+export async function resetClickStoreForTests() {
+  const supabase = getServiceSupabase();
+  await supabase.from('deal_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('tasks').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  await supabase.from('deals').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+}
+

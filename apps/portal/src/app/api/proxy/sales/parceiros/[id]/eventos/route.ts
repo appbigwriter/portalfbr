@@ -8,7 +8,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (contextOr instanceof Response) return contextOr;
 
   try {
-    return jsonSuccess(listPartnerEvents(contextOr, id));
+    const eventos = await listPartnerEvents(contextOr, id);
+    return jsonSuccess(eventos);
   } catch (error) {
     return jsonError(error);
   }

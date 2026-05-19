@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     if (tipo) filters.tipo = tipo;
     if (severidade) filters.severidade = severidade;
     if (status) filters.status = status;
-    const anomalias = listAnomalies(context, filters);
+    const anomalias = await listAnomalies(context, filters);
     return jsonSuccess(anomalias);
   } catch (error) {
     return jsonError(error);

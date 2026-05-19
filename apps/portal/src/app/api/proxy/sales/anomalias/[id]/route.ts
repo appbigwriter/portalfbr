@@ -12,7 +12,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   try {
     const body = await request.json();
-    const anomaly = reviewAnomaly(context, id, body);
+    const anomaly = await reviewAnomaly(context, id, body);
     return jsonSuccess(anomaly);
   } catch (error) {
     return jsonError(error);

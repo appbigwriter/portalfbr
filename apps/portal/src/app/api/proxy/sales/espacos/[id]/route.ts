@@ -17,10 +17,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const url = new URL(request.url);
     if (url.searchParams.get('performance') === 'true') {
-      const performance = getEspacoPerformance(context, id);
+      const performance = await getEspacoPerformance(context, id);
       return jsonSuccess(performance);
     }
-    const espaco = getEspaco(context, id);
+    const espaco = await getEspaco(context, id);
     return jsonSuccess(espaco);
   } catch (error) {
     return jsonError(error);
@@ -36,7 +36,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const espaco = updateEspaco(context, id, await request.json());
+    const espaco = await updateEspaco(context, id, await request.json());
     return jsonSuccess(espaco);
   } catch (error) {
     return jsonError(error);

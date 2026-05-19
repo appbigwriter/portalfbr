@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   if (contextOr instanceof Response) return contextOr;
 
   try {
-    const result = listPartners({ ...contextOr, moduleSource: 'fbr-portal' }, parsePartnersQuery(request.url));
+    const result = await listPartners({ ...contextOr, moduleSource: 'fbr-portal' }, parsePartnersQuery(request.url));
     return jsonList(result.items, result.pagination);
   } catch (error) {
     return jsonError(error);
@@ -29,11 +29,12 @@ export async function POST(request: Request) {
     const effectiveContext = { companyId, userId, moduleSource: contextOr.moduleSource };
 
     if (effectiveContext.moduleSource === 'fbr-click') {
-      const result = ingestDealClosed(effectiveContext, body);
+      const result = await ingestDealClosed(effectiveContext, body);
       return jsonSuccess(result.partner, { status: result.created ? 201 : 200 });
     }
 
-    return jsonSuccess(createPartner(effectiveContext, body), { status: 201 });
+    const partner = await createPartner(effectiveContext, body);
+    return jsonSuccess(partner, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

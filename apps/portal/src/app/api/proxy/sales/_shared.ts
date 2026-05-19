@@ -9,9 +9,8 @@ export function contextFromHeaders(headers: Headers) {
     return Response.json({ success: false, error: { code: 'UNAUTHORIZED_CONTEXT', message: 'X-User-Id and company headers are required.' } }, { status: 401 });
   }
 
-  const companyCheck = z.string().uuid().safeParse(companyId);
-  if (!companyCheck.success) {
-    return Response.json({ success: false, error: { code: 'INVALID_COMPANY', message: 'Company header must be a valid UUID.' } }, { status: 422 });
+  if (typeof companyId !== 'string' || companyId.trim().length === 0) {
+    return Response.json({ success: false, error: { code: 'INVALID_COMPANY', message: 'Company header must be a non-empty string.' } }, { status: 422 });
   }
 
   return { userId, companyId, moduleSource };
@@ -48,7 +47,7 @@ export function jsonError(error: unknown) {
     return Response.json({ success: false, error: { code: 'NOT_FOUND', message: error.message } }, { status: 404 });
   }
 
-  return Response.json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } }, { status: 500 });
+  return Response.json({ success: false, error: { code: 'INTERNAL_ERROR', message: error instanceof Error ? error.message : 'An unexpected error occurred.' } }, { status: 500 });
 }
 
 export function contextOrResponse(request: Request) {

@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const context = { companyId, userId, moduleSource: 'fbr-portal' };
 
   try {
-    const kpis = getDashboardKpis(context);
+    const kpis = await getDashboardKpis(context);
     return jsonSuccess(kpis);
   } catch (error) {
     return jsonError(error);
