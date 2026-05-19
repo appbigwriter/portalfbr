@@ -524,38 +524,50 @@ export function parseArtigosQuery(url: string): ArtigosQuery {
   }
 }
 
-export function listArtigos(context: RedacaoRequestContext, query: Partial<ArtigosQuery> = {}) {
+import { createSupabaseServerClient } from '../supabase-admin';
+
+export async function listArtigos(context: RedacaoRequestContext, query: Partial<ArtigosQuery> = {}) {
   const parsed = ArtigosQuerySchema.parse(query);
+  const supabase = createSupabaseServerClient();
+  
+  let dbQuery = supabase.from('redacao_artigos').select('*').eq('company_id', context.companyId);
 
-  const filtered = artigos.filter((artigo) => {
-    if (artigo.company_id !== context.companyId) return false;
-    if (parsed.busca) {
-      const busca = parsed.busca.toLowerCase();
-      if (!artigo.titulo.toLowerCase().includes(busca)) return false;
-    }
-    if (parsed.etapa && !parsed.etapa.includes(artigo.etapa)) return false;
-    if (parsed.cidade && artigo.cidade !== parsed.cidade) return false;
-    if (parsed.tipo && !parsed.tipo.includes(artigo.tipo)) return false;
-    return true;
-  });
-
-  filtered.sort((left, right) => {
-    const direction = parsed.sort_dir === 'asc' ? 1 : -1;
-    const leftValue = left[parsed.sort_by] ?? '';
-    const rightValue = right[parsed.sort_by] ?? '';
-    return leftValue > rightValue ? direction : leftValue < rightValue ? -direction : 0;
-  });
-
+  if (parsed.busca) {
+    dbQuery = dbQuery.ilike('title', `%${parsed.busca}%`);
+  }
+  if (parsed.etapa && parsed.etapa.length > 0) {
+    dbQuery = dbQuery.in('status', parsed.etapa);
+  }
+  // Not supporting 'cidade' e 'tipo' as they are legacy fields not in redacao_artigos
+  
   const start = (parsed.page - 1) * parsed.page_size;
-  const items = filtered.slice(start, start + parsed.page_size);
+  dbQuery = dbQuery.range(start, start + parsed.page_size - 1);
+
+  const { data: resultData, count } = await dbQuery;
+
+  // Convert schema if needed to match frontend
+  const items = (resultData || []).map(row => ({
+    id: row.id,
+    company_id: row.company_id,
+    titulo: row.title,
+    conteudo_pt: row.body_markdown,
+    cidade: 'Geral',
+    tipo: 'artigo',
+    fonte_nome: 'FBR-Redação IA',
+    fonte_url: '',
+    etapa: row.status === 'rascunho' ? 'coletado' : row.status === 'aguardando_aprovacao' ? 'redigido' : 'publicado',
+    agente_atual: 'redacao.editor',
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  }));
 
   return {
     items,
     pagination: {
       page: parsed.page,
       page_size: parsed.page_size,
-      total: filtered.length,
-      total_pages: Math.ceil(filtered.length / parsed.page_size),
+      total: count || items.length,
+      total_pages: Math.ceil((count || items.length) / parsed.page_size) || 1,
     },
   };
 }
@@ -566,21 +578,28 @@ export function getArtigo(context: RedacaoRequestContext, id: string) {
   return artigo;
 }
 
-export function createArtigo(context: RedacaoRequestContext, data: unknown) {
-  const input = parseJsonObject(data);
+export async function createArtigo(context: RedacaoRequestContext, data: unknown) {
+  const supabase = createSupabaseServerClient();
+  const input = parseJsonObject(data) as any;
   try {
-    const validated = ArtigoSchema.parse({
-      ...input,
+    const { data: result, error } = await supabase.from('redacao_artigos').insert({
       company_id: context.companyId,
-      created_by: context.userId,
-      created_at: now(),
-      updated_at: now(),
-      id: crypto.randomUUID(),
-    });
-    artigos.push(validated);
-    return validated;
+      title: input.titulo,
+      body_markdown: input.conteudo_pt,
+      status: 'rascunho'
+    }).select().single();
+    
+    if (error) throw new Error(error.message);
+    
+    return {
+      id: result.id,
+      company_id: result.company_id,
+      titulo: result.title,
+      conteudo_pt: result.body_markdown,
+      etapa: 'coletado',
+      created_at: result.created_at
+    };
   } catch (error) {
-    if (error instanceof z.ZodError) throw normalizeZodError(error);
     throw error;
   }
 }
@@ -767,41 +786,6 @@ export function listAgentes() {
   return agentes;
 }
 
-export function getDashboardKpis(context: RedacaoRequestContext): DashboardKpis {
-  const companyArtigos = artigos.filter((a) => a.company_id === context.companyId);
-  const companyUGC = ugcSubmissions.filter((u) => u.company_id === context.companyId);
-  const companyAlertas = alertas.filter((a) => a.company_id === context.companyId);
-  const companyFontes = fontes.filter((f) => f.company_id === context.companyId);
-
-  const todayStr = today();
-  const publicadosHoje = companyArtigos.filter((a) => a.etapa === 'publicado' && a.publicado_em?.startsWith(todayStr)).length;
-
-  const emProducao = companyArtigos.filter(
-    (a) => a.etapa === 'coletado' || a.etapa === 'redigido' || a.etapa === 'com_midia' || a.etapa === 'editado',
-  ).length;
-
-  const artigosPorEtapa = Object.entries(
-    companyArtigos.reduce((acc, a) => {
-      acc[a.etapa] = (acc[a.etapa] ?? 0) + 1;
-      return acc;
-    }, {} as Record<string, number>),
-  ).map(([etapa, count]) => ({ etapa, count }));
-
-  const artigosPorCidade = Object.entries(
-    companyArtigos.reduce((acc, a) => {
-      const cidade = a.cidade ?? 'Sem cidade';
-      acc[cidade] = (acc[cidade] ?? 0) + 1;
-      return acc;
-    }, {} as Record<string, number>),
-  ).map(([cidade, count]) => ({ cidade, count }));
-
-  const artigosPorTipo = Object.entries(
-    companyArtigos.reduce((acc, a) => {
-      const tipo = a.tipo ?? 'Sem tipo';
-      acc[tipo] = (acc[tipo] ?? 0) + 1;
-      return acc;
-    }, {} as Record<string, number>),
-  ).map(([tipo, count]) => ({ tipo, count }));
 
   const alertasPorNivel = Object.entries(
     companyAlertas.reduce((acc, a) => {

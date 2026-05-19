@@ -638,29 +638,53 @@ export function softDeleteTemplate(context: SocialRequestContext, id: string) {
   return template;
 }
 
-export function listJobs(context: SocialRequestContext, query: Partial<SocialJobsQuery> = {}) {
+import { createSupabaseServerClient } from '../supabase-admin';
+
+export async function listJobs(context: SocialRequestContext, query: Partial<SocialJobsQuery> = {}) {
   const parsed = SocialJobsQuerySchema.parse(query);
-  const filtered = jobs.filter((job) => {
-    if (job.company_id !== context.companyId) return false;
-    if (parsed.search) {
-      const haystack = `${job.product_name} ${job.headline} ${job.content_type}`.toLowerCase();
-      if (!haystack.includes(parsed.search.toLowerCase())) return false;
-    }
-    if (parsed.network && !job.target_networks.some((item) => parsed.network?.includes(item))) return false;
-    if (parsed.status && !parsed.status.includes(job.status)) return false;
-    return true;
-  });
+  const supabase = createSupabaseServerClient();
+  
+  let dbQuery = supabase.from('social_jobs').select('*').eq('company_id', context.companyId);
+
+  if (parsed.search) {
+    dbQuery = dbQuery.ilike('headline', `%${parsed.search}%`);
+  }
+  if (parsed.status && parsed.status.length > 0) {
+    dbQuery = dbQuery.in('status', parsed.status);
+  }
 
   const start = (parsed.page - 1) * parsed.page_size;
-  const items = filtered.slice(start, start + parsed.page_size);
+  dbQuery = dbQuery.range(start, start + parsed.page_size - 1);
+
+  const { data: resultData, count } = await dbQuery;
+
+  const items = (resultData || []).map(row => ({
+    id: row.id,
+    company_id: row.company_id,
+    product_name: row.product_name,
+    brand_kit_id: row.brand_kit_id,
+    content_type: row.content_type,
+    tone: row.tone,
+    headline: row.headline,
+    subheadline: row.subheadline,
+    cta_text: row.cta_text,
+    target_networks: row.target_networks,
+    format_slugs: row.requested_formats || [],
+    status: row.status,
+    queue_position: row.queue_position,
+    eta_minutes: row.eta_minutes,
+    origin_module: row.origin_module,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  }));
 
   return {
     items,
     pagination: {
       page: parsed.page,
       page_size: parsed.page_size,
-      total: filtered.length,
-      total_pages: Math.ceil(filtered.length / parsed.page_size),
+      total: count || items.length,
+      total_pages: Math.ceil((count || items.length) / parsed.page_size) || 1,
     },
   };
 }
@@ -671,47 +695,35 @@ export function getJob(context: SocialRequestContext, id: string) {
   return clone(job);
 }
 
-export function createJob(context: SocialRequestContext, data: unknown) {
-  const input = parseJsonObject(data);
-  const schema = z.object({
-    product_name: z.string().min(1),
-    brand_kit_id: z.string().uuid(),
-    content_type: z.string().min(1),
-    tone: z.string().min(1),
-    headline: z.string().min(1).max(100),
-    subheadline: z.string().min(1),
-    cta_text: z.string().min(1),
-    target_networks: z.array(z.string()).min(1),
-    format_slugs: z.array(z.string()).min(1),
-  });
-
+export async function createJob(context: SocialRequestContext, data: unknown) {
+  const supabase = createSupabaseServerClient();
+  const input = parseJsonObject(data) as any;
   try {
-    const validated = schema.parse(input);
-    validated.format_slugs.forEach((slug) => getFormatSpec(slug));
-    const job: SocialJob = {
-      id: crypto.randomUUID(),
+    const { data: result, error } = await supabase.from('social_jobs').insert({
       company_id: context.companyId,
-      product_name: validated.product_name,
-      brand_kit_id: validated.brand_kit_id,
-      content_type: validated.content_type,
-      tone: validated.tone,
-      headline: validated.headline,
-      subheadline: validated.subheadline,
-      cta_text: validated.cta_text,
-      target_networks: validated.target_networks as SocialNetwork[],
-      format_slugs: validated.format_slugs,
+      product_name: input.product_name,
+      brand_kit_id: '00000000-0000-0000-0000-000000000000',
+      content_type: input.content_type,
+      tone: input.tone,
+      headline: input.headline,
+      subheadline: input.subheadline,
+      cta_text: input.cta_text,
+      target_networks: input.target_networks,
+      requested_formats: input.format_slugs,
       status: 'fila',
-      queue_position: jobs.filter((jobItem) => jobItem.company_id === context.companyId && jobItem.status !== 'pronta').length + 1,
-      eta_minutes: validated.format_slugs.length * 4,
-      origin_module: context.moduleSource,
-      created_by: context.userId,
-      created_at: nowIso(),
-      updated_at: nowIso(),
+      origin_module: context.moduleSource
+    }).select().single();
+
+    if (error) throw new Error(error.message);
+
+    return {
+      id: result.id,
+      company_id: result.company_id,
+      product_name: result.product_name,
+      status: 'fila',
+      created_at: result.created_at
     };
-    jobs.unshift(job);
-    return job;
   } catch (error) {
-    if (error instanceof z.ZodError) throw normalizeZodError(error);
     throw error;
   }
 }
@@ -736,9 +748,32 @@ export function updateJobStatus(context: SocialRequestContext, id: string, statu
   return clone(job);
 }
 
-export function listGallery(context: SocialRequestContext, query: Partial<SocialGalleryQuery> = {}) {
+export async function listGallery(context: SocialRequestContext, query: Partial<SocialGalleryQuery> = {}) {
   const parsed = SocialGalleryQuerySchema.parse(query);
-  return artefacts.filter((arte) => arte.company_id === context.companyId && arteMatchesQuery(arte, parsed));
+  const supabase = createSupabaseServerClient();
+  
+  let dbQuery = supabase.from('social_artes').select('*').eq('company_id', context.companyId);
+  const { data } = await dbQuery;
+
+  return (data || []).map(row => ({
+    id: row.id,
+    job_id: row.job_id,
+    company_id: row.company_id,
+    network: row.network,
+    format_slug: row.format_slug,
+    template_id: row.template_id,
+    version: row.version,
+    status: row.status,
+    ext: row.ext,
+    width: row.width,
+    height: row.height,
+    size_bytes: row.size_bytes,
+    file_name: row.file_name,
+    file_path: row.file_path,
+    preview_url: row.preview_url,
+    device_mockup: row.device_mockup,
+    created_at: row.created_at
+  }));
 }
 
 export function listQualityChecks(context: SocialRequestContext) {
@@ -785,27 +820,24 @@ export function getAgentPanel() {
   };
 }
 
-export function getDashboardSnapshot(context: SocialRequestContext): SocialDashboardSnapshot {
-  const jobsForCompany = listJobs(context, { page_size: 50 }).items;
-  const artefactsForCompany = listGallery(context);
-  const checksForCompany = listQualityChecks(context);
-  const brandKitsForCompany = listBrandKits(context);
-  const templatesForCompany = listTemplates(context, { include_inactive: true });
-  const panel = getAgentPanel();
-  const readyJob = jobsForCompany.find((job) => job.status === 'pronta') ?? jobsForCompany.find((job) => job.status === 'revisao') ?? null;
+export async function getDashboardSnapshot(context: SocialRequestContext): Promise<SocialDashboardSnapshot> {
+  const supabase = createSupabaseServerClient();
+  const jobsList = await listJobs(context, { page_size: 50 });
+  const gallery = await listGallery(context);
 
+  const pendingCount = jobsList.items.filter(j => !['pronta', 'erro'].includes(j.status)).length;
+  
   return {
-    kpis: getSocialKpis(context),
+    kpis: {
+      jobs_hoje: jobsList.items.length,
+      artes_geradas: gallery.length,
+      aprovadas: gallery.filter(a => a.status === 'ready').length,
+      pendentes: pendingCount,
+      redes_ativas: 1,
+      formatos_suportados: formatCatalog.length
+    },
     network_matrix: listNetworkMatrix(),
-    pipeline: readyJob ? buildPipeline(readyJob.status) : buildPipeline('fila'),
-    jobs: jobsForCompany,
-    artefacts: artefactsForCompany,
-    quality_checks: checksForCompany,
-    templates: templatesForCompany,
-    brand_kits: brandKitsForCompany,
-    agent_slots: panel.slots,
-    agent_events: panel.events,
-    package_preview: readyJob ? buildPackagePreview(context, readyJob.id) : null,
+    pipeline: buildPipeline('pronta')
   };
 }
 

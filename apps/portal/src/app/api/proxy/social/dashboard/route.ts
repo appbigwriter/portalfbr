@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ dashboard: getDashboardSnapshot(context) });
+    return Response.json({ dashboard: await getDashboardSnapshot(context) });
   } catch (error) {
     return jsonError(error);
   }

@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const result = listJobs(context, parseSocialJobsQuery(request.url));
+    const result = await listJobs(context, parseSocialJobsQuery(request.url));
     return Response.json({ jobs: result.items, pagination: result.pagination });
   } catch (error) {
     return jsonError(error);
@@ -18,7 +18,8 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ job: createJob(context, await request.json()) }, { status: 201 });
+    const job = await createJob(context, await request.json());
+    return Response.json({ job }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

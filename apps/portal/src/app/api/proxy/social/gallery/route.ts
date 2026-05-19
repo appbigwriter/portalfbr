@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ artefacts: listGallery(context, parseSocialGalleryQuery(request.url)) });
+    return Response.json({ artefacts: await listGallery(context, parseSocialGalleryQuery(request.url)) });
   } catch (error) {
     return jsonError(error);
   }
