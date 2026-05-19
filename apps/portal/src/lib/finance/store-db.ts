@@ -185,7 +185,7 @@ export async function getDashboardKpis(context: FinanceRequestContext): Promise<
   };
 }
 
-export async function listPayablesDb(context: FinanceRequestContext, query: Partial<PayablesQuery> = {}) {
+export async function listPayables(context: FinanceRequestContext, query: Partial<PayablesQuery> = {}) {
   const supabase = createSupabaseServerClient();
 
   let q = supabase.from('finance_payables').select('*', { count: 'exact' }).eq('company_id', context.companyId);
@@ -228,7 +228,7 @@ export async function listPayablesDb(context: FinanceRequestContext, query: Part
   };
 }
 
-export async function createPayableDb(context: FinanceRequestContext, data: unknown): Promise<Payable> {
+export async function createPayable(context: FinanceRequestContext, data: unknown): Promise<Payable> {
   const supabase = createSupabaseServerClient();
   const input = data as Record<string, unknown>;
 
@@ -254,7 +254,7 @@ export async function createPayableDb(context: FinanceRequestContext, data: unkn
   return payable as Payable;
 }
 
-export async function approvePayableDb(context: FinanceRequestContext, id: string, data: unknown): Promise<Payable> {
+export async function approvePayable(context: FinanceRequestContext, id: string, data: unknown): Promise<Payable> {
   const supabase = createSupabaseServerClient();
   const input = data as Record<string, unknown>;
   const decisao = (input.decisao as string) || 'aprovar';
@@ -291,7 +291,7 @@ export async function approvePayableDb(context: FinanceRequestContext, id: strin
   return updated as Payable;
 }
 
-export async function listCostCentersDb(context: FinanceRequestContext): Promise<CostCenter[]> {
+export async function listCostCenters(context: FinanceRequestContext): Promise<CostCenter[]> {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('finance_cost_centers').select('*').eq('company_id', context.companyId).eq('ativo', true);
 
@@ -300,7 +300,7 @@ export async function listCostCentersDb(context: FinanceRequestContext): Promise
   return (data as CostCenter[]) || [];
 }
 
-export async function createReconciliationJobDb(context: FinanceRequestContext): Promise<ReconciliationJob> {
+export async function createReconciliationJob(context: FinanceRequestContext): Promise<ReconciliationJob> {
   const supabase = createSupabaseServerClient();
 
   const job = {
@@ -323,7 +323,7 @@ export async function createReconciliationJobDb(context: FinanceRequestContext):
   return data as ReconciliationJob;
 }
 
-export async function updateReconciliationJobDb(
+export async function updateReconciliationJob(
   context: FinanceRequestContext,
   jobId: string,
   updates: {
@@ -345,7 +345,7 @@ export async function updateReconciliationJobDb(
   return data as ReconciliationJob;
 }
 
-export async function getReconciliationJobDb(context: FinanceRequestContext, jobId: string): Promise<ReconciliationJob> {
+export async function getReconciliationJob(context: FinanceRequestContext, jobId: string): Promise<ReconciliationJob> {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('finance_reconciliation_jobs').select('*').eq('id', jobId).eq('company_id', context.companyId).single();
 
@@ -356,7 +356,7 @@ export async function getReconciliationJobDb(context: FinanceRequestContext, job
   return data as ReconciliationJob;
 }
 
-export async function createReconciliationItemDb(context: FinanceRequestContext, item: {
+export async function createReconciliationItem(context: FinanceRequestContext, item: {
   bank_statement_id: string;
   transaction_id?: string;
   score: number;
@@ -382,7 +382,7 @@ export async function createReconciliationItemDb(context: FinanceRequestContext,
   return data as ReconciliationItem;
 }
 
-export async function listReconciliationItemsDb(context: FinanceRequestContext, statusFilter?: string[]): Promise<ReconciliationItem[]> {
+export async function listReconciliationItems(context: FinanceRequestContext, statusFilter?: string[]): Promise<ReconciliationItem[]> {
   const supabase = createSupabaseServerClient();
 
   let q = supabase.from('finance_reconciliation_items').select('*').eq('company_id', context.companyId);
@@ -398,7 +398,7 @@ export async function listReconciliationItemsDb(context: FinanceRequestContext, 
   return (data as ReconciliationItem[]) || [];
 }
 
-export async function approveReconciliationItemDb(context: FinanceRequestContext, id: string): Promise<ReconciliationItem> {
+export async function approveReconciliationItem(context: FinanceRequestContext, id: string): Promise<ReconciliationItem> {
   const supabase = createSupabaseServerClient();
 
   const { data: updated, error } = await supabase.from('finance_reconciliation_items').update({
@@ -412,7 +412,7 @@ export async function approveReconciliationItemDb(context: FinanceRequestContext
   return updated as ReconciliationItem;
 }
 
-export async function rejectReconciliationItemDb(context: FinanceRequestContext, id: string, observacao?: string): Promise<ReconciliationItem> {
+export async function rejectReconciliationItem(context: FinanceRequestContext, id: string, observacao?: string): Promise<ReconciliationItem> {
   const supabase = createSupabaseServerClient();
 
   const update: Record<string, unknown> = {
@@ -432,7 +432,7 @@ export async function rejectReconciliationItemDb(context: FinanceRequestContext,
   return updated as ReconciliationItem;
 }
 
-export async function getProfitLossDb(context: FinanceRequestContext, empresaId: string) {
+export async function getProfitLoss(context: FinanceRequestContext, empresaId: string) {
   const supabase = createSupabaseServerClient();
 
   const { data: receivables } = await supabase.from('finance_receivables').select('*').eq('company_id', empresaId).eq('status', 'recebido');

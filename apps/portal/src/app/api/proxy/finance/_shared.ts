@@ -1,5 +1,5 @@
 import { ZodError } from 'zod';
-import { contextFromHeaders, FinanceValidationError } from '@/lib/finance/store';
+import { contextFromHeaders, FinanceValidationError } from '@/lib/finance/store-db';
 
 export function contextOrResponse(request: Request) {
   return contextFromHeaders(request.headers);

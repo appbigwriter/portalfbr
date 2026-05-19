@@ -1,4 +1,4 @@
-import { getReconciliationStatus } from '@/lib/finance/store';
+import { getReconciliationStatus } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonSuccess } from '../../../_shared';
 
 export async function GET(request: Request, { params }: { params: Promise<{ jobId: string }> }) {

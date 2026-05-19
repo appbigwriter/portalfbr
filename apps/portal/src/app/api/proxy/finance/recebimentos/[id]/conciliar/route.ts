@@ -1,4 +1,4 @@
-import { reconcileReceivable } from '@/lib/finance/store';
+import { reconcileReceivable } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonSuccess } from '../../../_shared';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {

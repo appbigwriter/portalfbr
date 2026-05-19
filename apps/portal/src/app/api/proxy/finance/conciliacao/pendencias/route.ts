@@ -1,4 +1,4 @@
-import { listPendingReconciliation } from '@/lib/finance/store';
+import { listPendingReconciliation } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonList } from '../../_shared';
 
 export async function GET(request: Request) {

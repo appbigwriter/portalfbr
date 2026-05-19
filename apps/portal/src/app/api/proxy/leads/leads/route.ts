@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const result = listLeads(context, parseLeadsQuery(request.url));
+    const result = await listLeads(context, parseLeadsQuery(request.url));
     return Response.json({ leads: result.items, pagination: result.pagination });
   } catch (error) {
     return jsonError(error);
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ lead: createLead(context, await request.json()) }, { status: 201 });
+    return Response.json({ lead: await createLead(context, await request.json()) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }
@@ -34,11 +34,11 @@ export async function PATCH(request: Request) {
     if (!id) return Response.json({ code: 'BAD_REQUEST', message: 'id is required.' }, { status: 400 });
 
     if (typeof body.etapa === 'string' && Object.keys(body).length === 2) {
-      return Response.json({ lead: avancarEtapa(context, id, body.etapa) });
+      return Response.json({ lead: await avancarEtapa(context, id, body.etapa) });
     }
 
     const data = Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'id'));
-    return Response.json({ lead: updateLead(context, id, data) });
+    return Response.json({ lead: await updateLead(context, id, data) });
   } catch (error) {
     return jsonError(error);
   }

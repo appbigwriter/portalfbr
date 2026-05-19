@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ campaigns: listCampaigns(context) });
+    return Response.json({ campaigns: await listCampaigns(context) });
   } catch (error) {
     return jsonError(error);
   }
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ campaign: createCampaign(context, await request.json()) }, { status: 201 });
+    return Response.json({ campaign: await createCampaign(context, await request.json()) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }
@@ -32,7 +32,7 @@ export async function PATCH(request: Request) {
     const id = body.id as string;
     if (!id) return Response.json({ code: 'BAD_REQUEST', message: 'id is required.' }, { status: 400 });
     const data = Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'id'));
-    return Response.json({ campaign: updateCampaign(context, id, data) });
+    return Response.json({ campaign: await updateCampaign(context, id, data) });
   } catch (error) {
     return jsonError(error);
   }
@@ -46,7 +46,7 @@ export async function DELETE(request: Request) {
     const body = await request.json();
     const id = body.id as string;
     if (!id) return Response.json({ code: 'BAD_REQUEST', message: 'id is required.' }, { status: 400 });
-    return Response.json({ campaign: deleteCampaign(context, id) });
+    return Response.json({ campaign: await deleteCampaign(context, id) });
   } catch (error) {
     return jsonError(error);
   }

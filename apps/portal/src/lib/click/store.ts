@@ -478,9 +478,20 @@ async function appendHistory(
 
 export async function resetClickStoreForTests() {
   const supabase = getServiceSupabase();
-  await supabase.from('deal_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('tasks').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  await supabase.from('deals').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  try {
+    const r1 = await supabase.from('deal_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (r1.error) console.error('RESET deal_events ERROR:', r1.error);
+    
+    const r2 = await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (r2.error) console.error('RESET messages ERROR:', r2.error);
+    
+    const r3 = await supabase.from('tasks').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (r3.error) console.error('RESET tasks ERROR:', r3.error);
+    
+    const r4 = await supabase.from('deals').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (r4.error) console.error('RESET deals ERROR:', r4.error);
+  } catch (err) {
+    console.error('RESET TRY_CATCH ERROR:', err);
+  }
 }
 

@@ -1,4 +1,4 @@
-import { createPayable, listPayables, parsePayablesQuery } from '@/lib/finance/store';
+import { createPayable, listPayables, parsePayablesQuery } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonList, jsonSuccess } from '../_shared';
 
 export async function GET(request: Request) {

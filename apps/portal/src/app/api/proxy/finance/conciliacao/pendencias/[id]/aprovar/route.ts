@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { approveReconciliationItem } from '@/lib/finance/store';
+import { approveReconciliationItem } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonSuccess } from '../../../../_shared';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

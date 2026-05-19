@@ -1,4 +1,4 @@
-import { createReceivable, listReceivables, parseReceivablesQuery } from '@/lib/finance/store';
+import { createReceivable, listReceivables, parseReceivablesQuery } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonList, jsonSuccess } from '../_shared';
 
 export async function GET(request: Request) {

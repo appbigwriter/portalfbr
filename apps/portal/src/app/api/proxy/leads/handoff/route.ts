@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const leadId = body.lead_id as string;
     if (!leadId) return Response.json({ code: 'BAD_REQUEST', message: 'lead_id is required.' }, { status: 400 });
 
-    const handoff = handoffToClick(context, leadId);
+    const handoff = await handoffToClick(context, leadId);
     const clickResponse = await postLeadQualifiedToClick(
       new Request('http://localhost/api/proxy/click/deals/from-lead', {
         body: JSON.stringify(handoff),

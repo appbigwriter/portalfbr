@@ -1,4 +1,4 @@
-import { listCostCenters } from '@/lib/finance/store';
+import { listCostCenters } from '@/lib/finance/store-db';
 import { contextOrResponse, jsonError, jsonSuccess } from '../_shared';
 
 export async function GET(request: Request) {

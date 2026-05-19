@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const leadId = url.searchParams.get('lead_id') ?? undefined;
-    return Response.json({ cadencias: listEmailCadencias(context, leadId) });
+    return Response.json({ cadencias: await listEmailCadencias(context, leadId) });
   } catch (error) {
     return jsonError(error);
   }

@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const icpId = url.searchParams.get('icp_id') ?? undefined;
-    return Response.json({ templates: listEmailTemplates(context, icpId) });
+    return Response.json({ templates: await listEmailTemplates(context, icpId) });
   } catch (error) {
     return jsonError(error);
   }
