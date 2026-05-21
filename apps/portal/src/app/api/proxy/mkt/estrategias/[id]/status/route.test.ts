@@ -68,7 +68,19 @@ vi.mock('@/lib/mkt/queue', async () => {
   };
 });
 
+vi.mock('@/lib/mkt/security', () => ({
+  MKT_RATE_LIMITS: { observability: { windowMs: 60_000, maxRequests: 60 } },
+  checkPersistentRateLimit: vi.fn(async () => ({ allowed: true, remaining: 59, resetAt: Date.now() + 60_000 })),
+  rateLimitHeaders: vi.fn(() => ({ 'x-ratelimit-remaining': '59' })),
+  rateLimitResponse: vi.fn(() => Response.json({ code: 'RATE_LIMITED' }, { status: 429 })),
+  withSecurityHeaders: vi.fn((response: Response) => {
+    response.headers.set('x-content-type-options', 'nosniff');
+    return response;
+  }),
+}));
+
 import { resetSseForTests } from '@/lib/mkt/sse';
+import { checkPersistentRateLimit } from '@/lib/mkt/security';
 import { GET } from './route';
 
 function request(accept = 'application/json') {
@@ -93,6 +105,7 @@ describe('MKT strategy status route', () => {
   beforeEach(() => {
     vi.useRealTimers();
     resetSseForTests();
+    vi.mocked(checkPersistentRateLimit).mockClear();
     mockState.jobs = [
       {
         id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
@@ -119,6 +132,11 @@ describe('MKT strategy status route', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-ratelimit-remaining')).toBe('59');
+    expect(checkPersistentRateLimit).toHaveBeenCalledWith(
+      `observability:${mockState.userId}:${mockState.companyId}:${mockState.estrategiaId}:status`,
+      { windowMs: 60_000, maxRequests: 60 },
+    );
     expect(body.status).toBe('analise');
     expect(body.event).toEqual(expect.objectContaining({
       stage: 'analise',
@@ -134,9 +152,26 @@ describe('MKT strategy status route', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-ratelimit-remaining')).toBe('59');
     expect(response.headers.get('cache-control')).toBe('no-cache');
     expect(chunk).toContain('"stage":"analise"');
     expect(chunk).toContain('"progress":55');
+  });
+
+  it('keeps security headers on persisted rate-limit rejections before opening SSE', async () => {
+    vi.mocked(checkPersistentRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() + 60_000,
+      source: 'supabase',
+    });
+
+    const response = await GET(request('text/event-stream'), { params: Promise.resolve({ id: mockState.estrategiaId }) });
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(body).toEqual({ code: 'RATE_LIMITED' });
   });
 
   it('continues polling persisted jobs for later SSE updates', async () => {

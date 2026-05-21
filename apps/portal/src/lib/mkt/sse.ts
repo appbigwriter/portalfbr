@@ -3,7 +3,6 @@ import type { MktProcessingJob, MktSseEvent, MktSseStage } from './types';
 type SseSubscriber = (event: MktSseEvent) => void;
 
 const channels = new Map<string, Set<SseSubscriber>>();
-const lastEvents = new Map<string, MktSseEvent>();
 
 export interface MktSseStreamOptions {
   persistedEventProvider?: () => Promise<MktSseEvent | null>;
@@ -12,7 +11,6 @@ export interface MktSseStreamOptions {
 }
 
 export function publishSse(estrategiaId: string, event: MktSseEvent) {
-  lastEvents.set(estrategiaId, event);
   const subs = channels.get(estrategiaId);
   if (subs) {
     for (const fn of subs) {
@@ -28,29 +26,15 @@ export function publishSse(estrategiaId: string, event: MktSseEvent) {
 export function subscribeSse(
   estrategiaId: string,
   subscriber: SseSubscriber,
-  replayLast = true,
 ): () => void {
   if (!channels.has(estrategiaId)) {
     channels.set(estrategiaId, new Set());
   }
   channels.get(estrategiaId)!.add(subscriber);
 
-  const last = replayLast ? lastEvents.get(estrategiaId) : null;
-  if (last) {
-    try {
-      subscriber(last);
-    } catch {
-      // ignore
-    }
-  }
-
   return () => {
     channels.get(estrategiaId)?.delete(subscriber);
   };
-}
-
-export function getLastSseEvent(estrategiaId: string): MktSseEvent | null {
-  return lastEvents.get(estrategiaId) ?? null;
 }
 
 export function deriveSseEventFromJobs(jobs: MktProcessingJob[]): MktSseEvent | null {
@@ -113,7 +97,7 @@ export function createSseStream(
     start(controller) {
       const encoder = new TextEncoder();
       let sentRetry = false;
-      let latestEvent: MktSseEvent | null = chooseLatestSseEvent(bootstrapEvent, getLastSseEvent(estrategiaId));
+      let latestEvent: MktSseEvent | null = bootstrapEvent ?? null;
 
       const send = (event: MktSseEvent) => {
         latestEvent = event;
@@ -123,7 +107,7 @@ export function createSseStream(
         controller.enqueue(encoder.encode(data));
       };
 
-      unsubscribe = subscribeSse(estrategiaId, send, false);
+      unsubscribe = subscribeSse(estrategiaId, send);
 
       if (latestEvent) send(latestEvent);
       else {
@@ -135,9 +119,8 @@ export function createSseStream(
         pollTimer = setInterval(async () => {
           try {
             const persistedEvent = await options.persistedEventProvider?.();
-            const nextEvent = chooseLatestSseEvent(persistedEvent, getLastSseEvent(estrategiaId));
-            if (nextEvent && !isSameSseEvent(nextEvent, latestEvent)) {
-              send(nextEvent);
+            if (persistedEvent && !isSameSseEvent(persistedEvent, latestEvent)) {
+              send(persistedEvent);
             }
           } catch {
             // Keep the SSE connection alive; the next poll can recover from transient storage errors.
@@ -155,16 +138,6 @@ export function createSseStream(
       if (heartbeatTimer) clearInterval(heartbeatTimer);
     },
   });
-}
-
-export function chooseLatestSseEvent(
-  persistedEvent?: MktSseEvent | null,
-  liveEvent?: MktSseEvent | null,
-): MktSseEvent | null {
-  if (!persistedEvent) return liveEvent ?? null;
-  if (!liveEvent) return persistedEvent;
-
-  return timestampMs(liveEvent.timestamp) > timestampMs(persistedEvent.timestamp) ? liveEvent : persistedEvent;
 }
 
 export function emitExtracao(estrategiaId: string, progress: number, message: string) {
@@ -227,7 +200,6 @@ export function emitSseError(
 
 export function resetSseForTests() {
   channels.clear();
-  lastEvents.clear();
 }
 
 function stageForCategory(category: MktProcessingJob['categoria']): MktSseStage {

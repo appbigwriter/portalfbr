@@ -1,6 +1,6 @@
 import { generateObject } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
-import { getDiagnosticoByEstrategia, saveCopyVariants, saveLeadMagnets, MktRequestContext } from '../store';
+import { getDiagnosticoByEstrategia, saveCopyVariants, saveLeadMagnets, type MktRequestContext } from '../store-db';
 import { emitGeracao } from '../sse';
 import { buildCopyAndLeadMagnetArtifacts, MktGeneratedCopySchema } from '../artifacts';
 import type { MktProcessingJob } from '../types';

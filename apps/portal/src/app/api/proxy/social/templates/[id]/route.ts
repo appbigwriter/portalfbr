@@ -7,7 +7,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   try {
     const { id } = await params;
-    return Response.json({ template: updateTemplate(context, id, await request.json()) });
+    return Response.json({ template: await updateTemplate(context, id, await request.json()) });
   } catch (error) {
     return jsonError(error);
   }
@@ -19,7 +19,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
   try {
     const { id } = await params;
-    return Response.json({ template: softDeleteTemplate(context, id) });
+    return Response.json({ template: await softDeleteTemplate(context, id) });
   } catch (error) {
     return jsonError(error);
   }

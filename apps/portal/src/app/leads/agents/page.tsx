@@ -1,12 +1,12 @@
 import { getLeadsPageContext } from '@/lib/leads/context';
-import { listAgents, listAgentLogs } from '@/lib/leads/store';
+import { listAgentsDb, listAgentLogsDb } from '@/lib/leads/store-db';
 import { LeadsAgents } from '../_components/LeadsAgents';
 import '../leads.css';
 
 export default async function LeadsAgentsPage() {
   const context = await getLeadsPageContext();
-  const agents = await listAgents();
-  const agentLogs = await listAgentLogs(50);
+  const agents = await listAgentsDb(context);
+  const agentLogs = await listAgentLogsDb(context, 50);
 
   return <LeadsAgents agents={agents} agentLogs={agentLogs} companyId={context.companyId} />;
 }

@@ -30,3 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return jsonError(error);
   }
 }
+
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  return POST(request, { params });
+}

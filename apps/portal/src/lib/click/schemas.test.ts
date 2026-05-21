@@ -40,7 +40,7 @@ describe('Click typed contracts', () => {
       { id: 'space-1', workspaceId: 'workspace-1', name: 'Comercial' },
       { id: 'channel-1', workspaceId: 'workspace-1', spaceId: 'space-1', type: 'internal', name: 'Geral' },
       { id: 'message-1', workspaceId: 'workspace-1', dealId: 'deal-1', authorId: 'user-1', actorType: 'human', body: 'Oi', createdAt: '2026-05-03T00:00:00.000Z' },
-      { id: 'task-1', workspaceId: 'workspace-1', dealId: 'deal-1', title: 'Follow-up', status: 'open' },
+      { id: 'task-1', workspaceId: 'workspace-1', dealId: 'deal-1', title: 'Follow-up', priority: 'media', status: 'open', createdAt: '2026-05-03T00:00:00.000Z' },
       { id: 'deal-1', workspaceId: 'workspace-1', userId: 'user-1', empresaId: 'workspace-1', title: 'Venda', companyName: 'ACME', valueCents: 1, stage: 'contato_inicial', score: 50, source: 'manual', priority: 'media', createdAt: '2026-05-03T00:00:00.000Z', updatedAt: '2026-05-03T00:00:00.000Z' },
       { id: 'history-1', workspaceId: 'workspace-1', dealId: 'deal-1', type: 'created', actorId: 'user-1', actorType: 'human', description: 'Criado', createdAt: '2026-05-03T00:00:00.000Z' },
       { id: 'agent-1', workspaceId: 'workspace-1', slot: 'sdr', name: 'SDR', status: 'online', paused: false },
@@ -93,4 +93,3 @@ describe('Click typed contracts', () => {
     });
   });
 });
-

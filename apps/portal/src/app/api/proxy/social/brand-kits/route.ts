@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ brand_kits: listBrandKits(context) });
+    return Response.json({ brand_kits: await listBrandKits(context) });
   } catch (error) {
     return jsonError(error);
   }

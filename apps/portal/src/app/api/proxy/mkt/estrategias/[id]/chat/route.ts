@@ -81,7 +81,7 @@ export async function POST(
 
   const { id } = await params;
   const rl = await checkPersistentRateLimit(`chat:${context.userId}:${context.companyId}:${id}`, MKT_RATE_LIMITS.chat ?? { windowMs: 60_000, maxRequests: 10 });
-  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!rl.allowed) return withSecurityHeaders(rateLimitResponse(rl));
 
   try {
     const estrategia = await getEstrategia(id, context);
@@ -106,26 +106,28 @@ export async function POST(
       return Response.json({ code: 'LIMIT_REACHED', message: 'Chat limit reached. Start a new session.' }, { status: 429 });
     }
 
-    await saveChatMessage({
+    const savedUserMessage = await saveChatMessage({
       estrategia_id: id,
       role: 'user',
       conteudo: message.trim(),
     });
 
     const contextWindow = selectChatContextWindow(existingMessages);
-    const chatContext = await loadChatOperationalContext(id, context, contextWindow, estrategia);
+    const contextHistory = selectChatContextWindow([...existingMessages, savedUserMessage]);
+    const chatContext = await loadChatOperationalContext(id, context, contextHistory, estrategia);
     const systemPrompt = buildMktChatSystemPrompt(chatContext);
     await enqueueStrategyRefinementFromChat(id, context, chatContext, message.trim());
 
     const openRouterApiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+    const zaiApiKey = process.env.ZAI_API_KEY?.trim() ?? '';
     const openAiApiKey = process.env.OPENAI_API_KEY?.trim() ?? '';
-    const apiKey = openRouterApiKey || openAiApiKey;
+    const apiKey = openRouterApiKey || zaiApiKey || openAiApiKey;
     const providerOptions = openRouterApiKey
       ? { baseURL: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1' }
       : (process.env.OPENAI_BASE_URL ? { baseURL: process.env.OPENAI_BASE_URL } : {});
     const modelName = openRouterApiKey
       ? process.env.OPENROUTER_MODEL || 'openai/gpt-4o'
-      : process.env.OPENAI_MODEL || 'gpt-4o-mini';
+      : process.env.LLM_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
     if (!apiKey.trim()) {
       const fallbackText = buildMktChatFallbackResponse({
@@ -167,7 +169,15 @@ export async function POST(
 
     const streamingResult = result as StreamingTextResult;
     const textStream = streamingResult.textStream ?? textResponseToAsyncIterable(streamingResult.toTextStreamResponse());
-    const response = createChatSseResponse(textStream);
+    const response = createChatSseResponse(textStream, {
+      onError: async (message) => {
+        await saveChatMessage({
+          estrategia_id: id,
+          role: 'assistant',
+          conteudo: buildChatStreamErrorMessage(message),
+        });
+      },
+    });
 
     const headers = rateLimitHeaders(rl);
     for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
@@ -177,14 +187,21 @@ export async function POST(
   }
 }
 
-function createChatSseResponse(textStream: AsyncIterable<string>) {
-  return new Response(createMktChatSseStream(textStream), {
+function createChatSseResponse(
+  textStream: AsyncIterable<string>,
+  options: { onError?: (message: string) => Promise<void> | void } = {},
+) {
+  return new Response(createMktChatSseStream(textStream, options), {
     headers: {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
     },
   });
+}
+
+function buildChatStreamErrorMessage(message: string) {
+  return `Resposta interrompida durante o streaming do assistente: ${message}`;
 }
 
 async function* textResponseToAsyncIterable(response: Response): AsyncIterable<string> {

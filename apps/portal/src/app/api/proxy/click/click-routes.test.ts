@@ -1,24 +1,242 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { buildDealClosedEvent, resetClickStoreForTests } from '@/lib/click/store';
-import { buildSalesClickWebhookSignature, getSalesTestCompanyIds, resetSalesStoreForTests } from '@/lib/sales/store';
-import { createClient } from '@supabase/supabase-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const hasSupabaseEnv = Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY));
-const describeWithSupabase = hasSupabaseEnv ? describe : describe.skip;
+type FakeTable =
+  | 'empresas'
+  | 'deals'
+  | 'deal_events'
+  | 'messages'
+  | 'tasks'
+  | 'click_agents'
+  | 'sales_partners'
+  | 'sales_partner_events'
+  | 'sales_receitas'
+  | 'sales_anomalies'
+  | 'sales_rate_cards'
+  | 'sales_espacos'
+  | 'sales_media_kits';
+type FakeRow = Record<string, unknown>;
+
+const fakeDb = vi.hoisted(() => ({
+  empresas: [] as FakeRow[],
+  deals: [] as FakeRow[],
+  deal_events: [] as FakeRow[],
+  messages: [] as FakeRow[],
+  tasks: [] as FakeRow[],
+  click_agents: [] as FakeRow[],
+  sales_partners: [] as FakeRow[],
+  sales_partner_events: [] as FakeRow[],
+  sales_receitas: [] as FakeRow[],
+  sales_anomalies: [] as FakeRow[],
+  sales_rate_cards: [] as FakeRow[],
+  sales_espacos: [] as FakeRow[],
+  sales_media_kits: [] as FakeRow[],
+}));
+
+class FakeQuery {
+  private filters: Array<(row: FakeRow) => boolean> = [];
+  private containsFilters: Array<(row: FakeRow) => boolean> = [];
+  private inserted: FakeRow[] | null = null;
+  private pendingUpdate: FakeRow | null = null;
+  private pendingDelete = false;
+  private sort: { field: string; ascending: boolean } | null = null;
+  private rangeWindow: { from: number; to: number } | null = null;
+  private limitCount: number | null = null;
+  private wantsCount = false;
+  private headOnly = false;
+
+  constructor(private table: FakeTable) {}
+
+  select(columns = '*', options: { count?: string; head?: boolean } = {}) {
+    void columns;
+    this.wantsCount = Boolean(options.count);
+    this.headOnly = Boolean(options.head);
+    return this;
+  }
+
+  eq(field: string, value: unknown) {
+    this.filters.push((row) => row[field] === value);
+    return this;
+  }
+
+  neq(field: string, value: unknown) {
+    this.filters.push((row) => row[field] !== value);
+    return this;
+  }
+
+  in(field: string, values: unknown[]) {
+    this.filters.push((row) => values.includes(row[field]));
+    return this;
+  }
+
+  contains(field: string, value: Record<string, unknown>) {
+    this.containsFilters.push((row) => {
+      const current = row[field] as Record<string, unknown> | undefined;
+      return Object.entries(value).every(([key, expected]) => current?.[key] === expected);
+    });
+    return this;
+  }
+
+  ilike(field: string, pattern: string) {
+    const normalized = pattern.replaceAll('%', '').toLowerCase();
+    this.filters.push((row) => String(row[field] ?? '').toLowerCase().includes(normalized));
+    return this;
+  }
+
+  order(field: string, options: { ascending?: boolean } = {}) {
+    this.sort = { field, ascending: options.ascending ?? true };
+    return this;
+  }
+
+  range(from: number, to: number) {
+    this.rangeWindow = { from, to };
+    return this;
+  }
+
+  limit(count: number) {
+    this.limitCount = count;
+    return this;
+  }
+
+  insert(input: FakeRow | FakeRow[]) {
+    const rows = (Array.isArray(input) ? input : [input]).map((row) => ({
+      id: row.id ?? crypto.randomUUID(),
+      created_at: row.created_at ?? new Date().toISOString(),
+      updated_at: row.updated_at ?? new Date().toISOString(),
+      ...row,
+    }));
+    fakeDb[this.table].push(...rows);
+    this.inserted = rows;
+    return this;
+  }
+
+  upsert(input: FakeRow | FakeRow[]) {
+    const rows = Array.isArray(input) ? input : [input];
+    const stored: FakeRow[] = [];
+    for (const row of rows) {
+      const id = row.id;
+      const existing = id ? fakeDb[this.table].find((item) => item.id === id) : undefined;
+      if (existing) {
+        Object.assign(existing, row, { updated_at: row.updated_at ?? new Date().toISOString() });
+        stored.push(existing);
+      } else {
+        const created = {
+          id: id ?? crypto.randomUUID(),
+          created_at: row.created_at ?? new Date().toISOString(),
+          updated_at: row.updated_at ?? new Date().toISOString(),
+          ...row,
+        };
+        fakeDb[this.table].push(created);
+        stored.push(created);
+      }
+    }
+    this.inserted = stored;
+    return this;
+  }
+
+  update(input: FakeRow) {
+    this.pendingUpdate = input;
+    return this;
+  }
+
+  delete() {
+    this.pendingDelete = true;
+    return this;
+  }
+
+  async maybeSingle() {
+    const rows = this.rows();
+    return { data: rows[0] ?? null, error: null };
+  }
+
+  async single() {
+    const rows = this.inserted ?? this.rows();
+    return { data: rows[0] ?? null, error: rows[0] ? null : { message: 'Not found' } };
+  }
+
+  then<TResult1 = unknown, TResult2 = never>(
+    onfulfilled?: ((value: { data: FakeRow[] | null; count: number | null; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ) {
+    const rows = this.inserted ?? this.rows();
+    return Promise.resolve({
+      data: this.headOnly ? null : rows,
+      count: this.wantsCount ? rows.length : null,
+      error: null,
+    }).then(onfulfilled, onrejected);
+  }
+
+  private rows() {
+    let rows = fakeDb[this.table]
+      .filter((row) => this.filters.every((filter) => filter(row)))
+      .filter((row) => this.containsFilters.every((filter) => filter(row)));
+
+    if (this.pendingDelete) {
+      const toDelete = new Set(rows);
+      fakeDb[this.table] = fakeDb[this.table].filter((row) => !toDelete.has(row));
+      this.pendingDelete = false;
+      return [];
+    }
+
+    if (this.pendingUpdate) {
+      for (const row of rows) {
+        Object.assign(row, this.pendingUpdate);
+      }
+      this.inserted = rows;
+      this.pendingUpdate = null;
+    }
+
+    if (this.sort) {
+      rows = [...rows].sort((left, right) => {
+        const leftValue = String(left[this.sort!.field] ?? '');
+        const rightValue = String(right[this.sort!.field] ?? '');
+        return this.sort!.ascending ? leftValue.localeCompare(rightValue) : rightValue.localeCompare(leftValue);
+      });
+    }
+
+    if (this.rangeWindow) rows = rows.slice(this.rangeWindow.from, this.rangeWindow.to + 1);
+    if (this.limitCount !== null) rows = rows.slice(0, this.limitCount);
+    return rows;
+  }
+}
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      admin: {
+        listUsers: async () => ({
+          data: {
+            users: [
+              { id: '33333333-3333-4333-8333-333333333333' },
+              { id: '6d25339f-b3df-4984-8ba5-d4d18d61d9c3' },
+            ],
+          },
+          error: null,
+        }),
+        createUser: async (input: { id?: string }) => ({
+          data: { user: { id: input.id ?? '33333333-3333-4333-8333-333333333333' } },
+          error: null,
+        }),
+      },
+    },
+    from: (table: FakeTable) => new FakeQuery(table),
+    storage: {
+      from: () => ({
+        upload: async () => ({ data: { path: 'document.pdf' }, error: null }),
+        createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://storage.test/${path}` }, error: null }),
+      }),
+    },
+  }),
+}));
+
+import { buildDealClosedEvent } from '@/lib/click/store';
+import { buildSalesClickWebhookSignature, getSalesTestCompanyIds } from '@/lib/sales/store';
 
 const TEST_COMPANY_1 = '11111111-1111-4111-8111-111111111111';
 const TEST_COMPANY_2 = '22222222-2222-4222-8222-222222222222';
 const TEST_USER = '6d25339f-b3df-4984-8ba5-d4d18d61d9c3';
 const TEST_DEAL_1 = '44444444-4444-4444-8444-444444444444';
 const TEST_DEAL_MISSING = '77777777-7777-4777-8777-777777777777';
-const TEST_LEAD_NEW = '55555555-5555-4555-8555-555555555555';
 const TEST_STRATEGY_1 = '66666666-6666-4666-8666-666666666666';
-
-function getServiceSupabase() {
-  const supabaseUrl = process.env.SUPABASE_URL!;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
-  return createClient(supabaseUrl, supabaseKey);
-}
 
 function request(path: string, init: RequestInit = {}) {
   return new Request(`http://localhost${path}`, {
@@ -33,45 +251,44 @@ function request(path: string, init: RequestInit = {}) {
   });
 }
 
-describeWithSupabase('Click proxy routes', () => {
-  beforeEach(async () => {
-    const supabase = getServiceSupabase();
+function resetFakeDb() {
+  for (const table of Object.keys(fakeDb) as FakeTable[]) {
+    fakeDb[table] = [];
+  }
 
-    // Seed companies
-    await supabase.from('empresas').upsert([
-      { id: TEST_COMPANY_1, nome: 'Empresa Alpha', slug: 'empresa-alpha' },
-      { id: TEST_COMPANY_2, nome: 'Empresa Beta', slug: 'empresa-beta' }
-    ]);
+  fakeDb.empresas.push(
+    { id: TEST_COMPANY_1, nome: 'Empresa Alpha', slug: 'empresa-alpha' },
+    { id: TEST_COMPANY_2, nome: 'Empresa Beta', slug: 'empresa-beta' },
+  );
 
-    // Seed test deal-1 for queries
-    await supabase.from('deals').upsert({
-      id: TEST_DEAL_1,
-      empresa_id: TEST_COMPANY_1,
-      user_id: TEST_USER,
-      titulo: 'Deal 1',
-      empresa_nome: 'Cliente Deal 1',
-      estagio: 'contato_inicial',
-      score: 50,
-      source: 'manual'
-    });
+  fakeDb.deals.push({
+    id: TEST_DEAL_1,
+    empresa_id: TEST_COMPANY_1,
+    user_id: TEST_USER,
+    titulo: 'Deal 1',
+    empresa_nome: 'Cliente Deal 1',
+    contato_nome: 'Maria Cliente',
+    contato_email: 'maria@cliente.example',
+    estagio: 'contato_inicial',
+    score: 50,
+    source: 'manual',
+    value_cents: 50000,
+    prioridade: 'media',
+    created_at: '2026-05-20T10:00:00.000Z',
+    updated_at: '2026-05-20T10:00:00.000Z',
+  });
+}
 
-    // Ensure clean state for handoff test
-    await supabase.from('deals').delete().eq('lead_id', TEST_LEAD_NEW);
+describe('Click proxy routes', () => {
+  beforeEach(() => {
+    process.env.SUPABASE_URL = 'http://supabase.test';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
+    delete process.env.SALES_FBR_CLICK_WEBHOOK_SECRET;
+    resetFakeDb();
+  });
 
-    // Upsert a deal for TEST_STRATEGY_1 so foreign keys pass!
-    await supabase.from('deals').upsert({
-      id: TEST_STRATEGY_1,
-      empresa_id: TEST_COMPANY_1,
-      user_id: TEST_USER,
-      titulo: 'Plano MKT',
-      empresa_nome: 'Lead Co',
-      estagio: 'contato_inicial',
-      score: 82,
-      source: 'manual'
-    });
-
-    await resetClickStoreForTests();
-    await resetSalesStoreForTests();
+  afterEach(() => {
+    delete process.env.SALES_FBR_CLICK_WEBHOOK_SECRET;
   });
 
   it('creates manual deals with user context and rejects missing context', async () => {
@@ -95,7 +312,10 @@ describeWithSupabase('Click proxy routes', () => {
 
     expect(unauthorized.status).toBe(401);
     expect(response.status).toBe(201);
-    expect(body.deal).toMatchObject({ companyName: 'Gamma', source: 'manual', workspaceId: TEST_COMPANY_1 });
+    expect(body.deal).toMatchObject({ companyName: 'Gamma', source: 'manual', workspaceId: TEST_COMPANY_1, valueCents: 50000 });
+    expect(fakeDb.deal_events).toEqual([
+      expect.objectContaining({ deal_id: body.deal.id, tipo: 'created', metadata: { source: 'manual' } }),
+    ]);
   });
 
   it('creates FBR-Leads handoff idempotently in contato_inicial', async () => {
@@ -213,7 +433,7 @@ describeWithSupabase('Click proxy routes', () => {
     }), { params: Promise.resolve({ id: dealId }) });
 
     const payload = await buildDealClosedEvent({
-      userId: 'operator-1',
+      userId: user,
       workspaceId: alpha,
       role: 'admin',
       moduleSource: 'click',
@@ -294,11 +514,43 @@ describeWithSupabase('Click proxy routes', () => {
     await messages.POST(request(`/api/proxy/click/deals/${TEST_DEAL_1}/messages`, { body: JSON.stringify({ body: 'Nova mensagem' }), method: 'POST' }), {
       params: Promise.resolve({ id: TEST_DEAL_1 }),
     });
-    await tasks.POST(request(`/api/proxy/click/deals/${TEST_DEAL_1}/tasks`, { body: JSON.stringify({ title: 'Ligar', status: 'done' }), method: 'POST' }), {
+    const createdTask = await tasks.POST(request(`/api/proxy/click/deals/${TEST_DEAL_1}/tasks`, {
+      body: JSON.stringify({
+        title: 'Ligar',
+        priority: 'alta',
+        dueAt: '2026-05-21T12:00:00.000Z',
+        status: 'open',
+      }),
+      method: 'POST',
+    }), {
+      params: Promise.resolve({ id: TEST_DEAL_1 }),
+    });
+    const createdTaskBody = await createdTask.json();
+    await tasks.PATCH(request(`/api/proxy/click/deals/${TEST_DEAL_1}/tasks`, {
+      body: JSON.stringify({
+        id: createdTaskBody.task.id,
+        title: 'Ligar',
+        priority: 'alta',
+        dueAt: '2026-05-21T12:00:00.000Z',
+        status: 'done',
+      }),
+      method: 'PATCH',
+    }), {
       params: Promise.resolve({ id: TEST_DEAL_1 }),
     });
 
     const body = await (await audit.GET(request(`/api/proxy/click/audit?deal_id=${TEST_DEAL_1}`))).json();
+    const personalTasks = await import('./tasks/route');
+    const personalTasksBody = await (await personalTasks.GET(request('/api/proxy/click/tasks?status=done&due_before=2026-05-22T00:00:00.000Z'))).json();
+
+    expect(personalTasksBody.tasks).toEqual([
+      expect.objectContaining({
+        id: createdTaskBody.task.id,
+        priority: 'alta',
+        status: 'done',
+        dueAt: '2026-05-21T12:00:00.000Z',
+      }),
+    ]);
     expect(body.audit.map((event: { type: string }) => event.type)).toEqual(
       expect.arrayContaining(['stage_changed', 'message_sent', 'task_updated']),
     );

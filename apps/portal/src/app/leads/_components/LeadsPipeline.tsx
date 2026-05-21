@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Lead, PipelineStage } from '@/lib/leads/types';
 import { requestJson } from './api';
@@ -13,8 +13,6 @@ const fonteLabels: Record<string, string> = {
   manual: 'Manual',
 };
 
-const stageColors = ['blue', 'sky', 'violet', 'amber', 'orange', 'teal', 'green', 'slate'];
-
 const navItems = [
   { href: '/leads', label: 'Overview' },
   { href: '/leads/pipeline', label: 'Pipeline' },
@@ -25,10 +23,6 @@ const navItems = [
   { href: '/leads/reports', label: 'Relatorios' },
 ];
 
-function emptyStageDraft() {
-  return { nome: '', descricao: '', cor: 'sky' };
-}
-
 export function LeadsPipeline({
   initialLeads,
   initialStages,
@@ -37,14 +31,11 @@ export function LeadsPipeline({
   initialStages: PipelineStage[];
 }) {
   const [leads, setLeads] = useState(initialLeads);
-  const [stages, setStages] = useState(initialStages);
+  const [stages] = useState(initialStages);
   const [busca, setBusca] = useState('');
   const [selectedStageIds, setSelectedStageIds] = useState<string[]>([]);
   const [selectedFontes, setSelectedFontes] = useState<string[]>([]);
-  const [stageDraft, setStageDraft] = useState(emptyStageDraft());
-  const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const fontes = Object.keys(fonteLabels);
 
@@ -83,35 +74,6 @@ export function LeadsPipeline({
     );
   }
 
-  async function saveStage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-
-    try {
-      if (editingStageId) {
-        const payload = await requestJson<{ stage: PipelineStage }>('/api/proxy/leads/pipeline-stages', {
-          method: 'PATCH',
-          body: JSON.stringify({ id: editingStageId, ...stageDraft }),
-        });
-        setStages((current) => current.map((stage) => (stage.id === payload.stage.id ? payload.stage : stage)));
-      } else {
-        const payload = await requestJson<{ stage: PipelineStage }>('/api/proxy/leads/pipeline-stages', {
-          method: 'POST',
-          body: JSON.stringify(stageDraft),
-        });
-        setStages((current) => [...current, payload.stage].sort((left, right) => left.ordem - right.ordem));
-      }
-
-      setStageDraft(emptyStageDraft());
-      setEditingStageId(null);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar a etapa.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function updateLeadStage(leadId: string, etapa: string) {
     setError(null);
 
@@ -122,13 +84,8 @@ export function LeadsPipeline({
       });
       setLeads((current) => current.map((lead) => (lead.id === payload.lead.id ? payload.lead : lead)));
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Não foi possível mover o lead.');
+      setError(requestError instanceof Error ? requestError.message : 'Nao foi possivel mover o lead.');
     }
-  }
-
-  function startEditing(stage: PipelineStage) {
-    setEditingStageId(stage.id);
-    setStageDraft({ nome: stage.nome, descricao: stage.descricao ?? '', cor: stage.cor });
   }
 
   return (
@@ -137,7 +94,7 @@ export function LeadsPipeline({
         <div>
           <p>FBR-Leads</p>
           <h1>Pipeline de Leads</h1>
-          <span>Edite etapas do funil e reposicione leads sem sair do modulo.</span>
+          <span>Acompanhe o ciclo oficial do PRD e reposicione leads com rastreabilidade.</span>
         </div>
       </section>
 
@@ -149,11 +106,11 @@ export function LeadsPipeline({
         ))}
       </nav>
 
-      <section className="leads-section" aria-label="Configuracao de etapas">
+      <section className="leads-section" aria-label="Etapas oficiais">
         <header>
           <div>
             <p>Etapas</p>
-            <h2>Mapa do pipeline</h2>
+            <h2>Mapa oficial do pipeline</h2>
           </div>
         </header>
 
@@ -162,67 +119,14 @@ export function LeadsPipeline({
             <article key={stage.id} className="leads-stage-card">
               <div className="leads-stage-card__header">
                 <span className={`leads-stage-chip leads-stage-chip--${stage.cor}`}>{String(index + 1).padStart(2, '0')}</span>
-                <button className="leads-ghost-button" onClick={() => startEditing(stage)} type="button">Editar</button>
+                {stage.sistema && <span className="leads-stage-card__system">Sistema</span>}
               </div>
               <h3>{stage.nome}</h3>
-              <p>{stage.descricao ?? 'Sem descrição operacional.'}</p>
+              <p>{stage.descricao ?? 'Sem descricao operacional.'}</p>
               <strong>{stage.count} leads</strong>
             </article>
           ))}
         </div>
-
-        <form className="leads-form-card" onSubmit={saveStage}>
-          <div className="leads-form-card__header">
-            <div>
-              <p>{editingStageId ? 'Edicao' : 'Nova etapa'}</p>
-              <h3>{editingStageId ? 'Atualizar etapa' : 'Criar etapa adicional'}</h3>
-            </div>
-            {editingStageId && (
-              <button
-                className="leads-ghost-button"
-                onClick={() => {
-                  setEditingStageId(null);
-                  setStageDraft(emptyStageDraft());
-                }}
-                type="button"
-              >
-                Cancelar
-              </button>
-            )}
-          </div>
-
-          <div className="leads-form-grid">
-            <label>
-              <span>Nome</span>
-              <input
-                onChange={(event) => setStageDraft((current) => ({ ...current, nome: event.target.value }))}
-                value={stageDraft.nome}
-              />
-            </label>
-            <label>
-              <span>Cor</span>
-              <select
-                onChange={(event) => setStageDraft((current) => ({ ...current, cor: event.target.value }))}
-                value={stageDraft.cor}
-              >
-                {stageColors.map((color) => (
-                  <option key={color} value={color}>{color}</option>
-                ))}
-              </select>
-            </label>
-            <label className="leads-form-grid__full">
-              <span>Descricao</span>
-              <textarea
-                onChange={(event) => setStageDraft((current) => ({ ...current, descricao: event.target.value }))}
-                rows={3}
-                value={stageDraft.descricao}
-              />
-            </label>
-          </div>
-
-          {error && <p className="leads-form-error">{error}</p>}
-          <button disabled={saving} type="submit">{saving ? 'Salvando...' : editingStageId ? 'Atualizar etapa' : 'Criar etapa'}</button>
-        </form>
       </section>
 
       <section className="leads-section" aria-label="Pipeline de leads">
@@ -232,6 +136,8 @@ export function LeadsPipeline({
             <h2>{filtered.length} leads encontrados</h2>
           </div>
         </header>
+
+        {error && <p className="leads-form-error">{error}</p>}
 
         <div className="leads-filters">
           <input

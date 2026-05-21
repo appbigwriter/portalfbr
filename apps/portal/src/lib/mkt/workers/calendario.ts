@@ -1,6 +1,6 @@
 import { generateObject } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
-import { getDiagnosticoByEstrategia, saveCalendarItems, saveRoadmapTasks, MktRequestContext } from '../store';
+import { getDiagnosticoByEstrategia, saveCalendarItems, saveRoadmapTasks, type MktRequestContext } from '../store-db';
 import { emitGeracao } from '../sse';
 import { buildCalendarAndRoadmapArtifacts, MktGeneratedCalendarSchema } from '../artifacts';
 import type { MktProcessingJob } from '../types';

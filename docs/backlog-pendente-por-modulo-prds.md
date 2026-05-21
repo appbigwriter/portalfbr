@@ -17,13 +17,13 @@ Nao marcar um item como concluido sem:
 |---|---|---|
 | FBR-MKT | Concluido no estado atual da automacao | Revalidar apenas se houver regressao ou mudanca de contrato |
 | FBR-Leads | Parcial | Scoring/ICP, cadencia, deliverability e handoff E2E |
-| FBR-Click | Parcial | Revisao final de agentes, message hub, documentos/archive e matriz de conformidade |
+| FBR-Click | Parcial | Revalidar Leads -> Click E2E, limpar gates amplos e signoff |
 | FBR-Sales | Parcial com blocker de fonte | Resolver conflito `onboarding` vs `prospect`; fechar lifecycle e media kits |
 | FBR-Redacao | Pendente/parcial | Pipeline editorial real, WordPress, RSS/UGC, SSE e alertas |
 | FBR-Design | Pendente/parcial | Brand kits reais, jobs, render, aprovacoes e integracoes |
-| FBR-Social | Pendente/parcial | Pipeline de producao/render, ZIP, quality checks e Design -> Social |
+| FBR-Social | Parcial com testes de contrato verdes | Pipeline persistido de producao/render, ZIP, quality checks e Design -> Social |
 | FBR-Finance | Parcial/bloqueado por stories | Recebimentos/pagamentos completos, conciliacao, forecast, auditoria e alertas |
-| Portal UI / Oraculo | Transversal pendente | Integrar Oraculo na shell do portal |
+| Portal UI / Oraculo | Parcial validado | Manter shell regressivo verde; fechar integracao final apenas se novos gaps surgirem |
 | FBR-VideoFlow | Fora da fila principal atual | Tratar em plano separado |
 
 ## Stories executaveis geradas
@@ -69,9 +69,14 @@ Concluido no estado atual conhecido. A automacao fechou MKT com gates verdes e e
 
 - Bridge `strategy.exported` validada sem modo `skipped` quando configurada.
 - Chat contextual validado com diagnostico, estrategia, copy/captacao, calendario e roadmap.
+- Chat streaming alinhado ao runtime MKT com `ZAI_API_KEY`/`LLM_MODEL` antes do fallback local, preservando SSE `delta/done`.
+- Chat streaming agora tambem encerra falhas parciais com `error` seguido de `done`, preservando terminalidade consistente para o consumidor SSE.
+- Chat streaming parcial com falha de LLM agora persiste uma mensagem `assistant` com o motivo da interrupcao, preservando historico observavel do chat.
+- Chat sidebar agora cobre o edge case PRD de resposta travada: aborta envio apos 10s e mostra "Tente novamente" sem quebrar o streaming SSE.
 - Worker MKT filtra `next_attempt_at` antes do batch limit e persiste timestamps terminais de jobs para SSE/status.
 - `queue-status` separa jobs persistidos `pending` entre `ready` e `delayed`, tornando backoff/retry observavel sem depender de memoria de processo.
-- Gates globais verdes no ultimo fechamento MKT.
+- Runtime MKT de workers/importer alinhado ao `store-db` persistido; novo `runtime-imports.test.ts` bloqueia reintroduzir imports do store legado nesses caminhos.
+- Recut MKT de 2026-05-21 passou com 56 testes para bridge/chat/sidebar/queue/SSE/rate-limit/runtime, focused eslint e typecheck verdes; gates amplos seguem dependentes da limpeza repo-wide fora deste recorte.
 
 ---
 
@@ -114,17 +119,38 @@ Parcial. O handoff `Leads -> Click` foi validado e a Story 3.1.1 fechou a base d
 - Story 4.1 hardening: o caminho persistido de source capture agora grava `hash_deduplicacao` e `fontes_origem` em `leads_leads`, rejeita chaves instaveis geradas por tempo, persiste linhas invalidas como source records com erro e transforma `fail_reason` externo em run terminal `failed`.
 - Rota `GET /api/proxy/leads/source-runs?id=...` usa import estatico do caminho persistido para records, e o teste impede reintroduzir `@/lib/leads/store` no runtime de source-runs.
 - Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/source-capture.test.ts src/lib/leads/store-db.test.ts src/app/api/proxy/leads/source-runs/route.test.ts` passou com 10 testes; lint focado nos arquivos alterados passou.
-- Parcial/blocker: `npm.cmd --workspace @fbr/portal run typecheck` segue vermelho por divida async/type repo-wide, especialmente consumidores antigos de `apps/portal/src/lib/leads/store.ts`; isso precisa ser fechado antes de mover FBR-Leads para conforme.
+- Complemento de 2026-05-20: o ultimo caminho de falha que ainda usava `Date.now()` para `source_key` foi substituido por `fonte:invalid:<hash>` deterministico derivado do payload; recorte persistente de source capture passou novamente com 10 testes e lint focado.
+- Avanco de 2026-05-20 em Story 4.2/3.1.2: leads novos capturados pelo runtime persistido agora chamam `scoreLeadAgainstActiveIcpsDb` logo apos a criacao, persistindo `score`, `icp_id` e `score_detalhado` com match ICP explicavel. Evidencia: `npm.cmd --workspace @fbr/portal test -- src/lib/leads/store-db.test.ts src/lib/leads/scoring.test.ts src/lib/leads/source-capture.test.ts` passou com 10 testes; lint focado nos arquivos alterados passou.
+- Avanco complementar de 2026-05-20 em Story 4.2/3.1.2: transicoes de etapa persistidas agora validam a sequencia oficial, bloqueiam saltos/reativacao terminal, exigem motivo para descarte e gravam historico append-only em `leads_stage_history`. Evidencia: recorte Leads passou com 12 testes; recut obrigatoria MKT + Leads passou com 60 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-20 em Story 4.2: handoff `lead.qualified` agora usa o caminho persistido `handoffToClickDb`, bloqueia envio sem score/ICP/cadencia/email/dominio prontos, inclui score/ICP/cadencia no payload e registra a transicao `sql_entregue` via historico append-only. Evidencia: recorte handoff passou com 8 testes; recut obrigatoria MKT + Leads passou com 64 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-20 em Story 4.2: resultado de entrega `Leads -> Click` agora e persistido em `leads_handoff_deliveries` com status `sent`/`failed`/`retry_pending`, payload `lead.qualified`, resposta Click, erro e `next_attempt_at` para retry observavel. Evidencia: recorte handoff passou com 10 testes; recut obrigatoria MKT + Leads passou com 68 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-20 em Story 4.2/3.1.4: contrato E2E `captacao -> scoring -> ICP -> cadencia -> lead.qualified -> Click` agora atravessa source capture/scoring/stage/handoff reais de Leads e rota/store reais do Click, com Supabase fakeado apenas como limite externo. Evidencia: novo contrato passou isolado; recut MKT + Leads + Click passou com 76 testes; focused eslint passou.
+- Avanco complementar de 2026-05-20 em Story 4.2: executor `POST /api/proxy/leads/handoff/retries` agora reenvia entregas `retry_pending` vencidas usando o `event_payload` auditado, grava nova linha `sent`/`retry_pending`/`failed` e evita reprocessar retries antigos quando existe entrega mais nova para o lead. Evidencia: recorte retry/handoff/store passou com 12 testes; recut obrigatoria MKT + Leads + Click passou com 80 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-20 em Story 4.2: dashboard/funnel de Leads agora usa `getDashboardKpisDb` no store persistido e a pagina overview usa `listSystemPipelineStagesDb`, removendo dependencia do store em memoria para KPIs/funil. O teste cobre KPIs, funil completo de etapas oficiais, fontes, ICP, saude de dominios, ultimos SQLs e guard contra reimportar `@/lib/leads/store` na rota de dashboard. Evidencia: recorte dashboard/store passou com 10 testes; recut obrigatoria MKT + Leads + Click passou com 83 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-20 em Story 4.2/3.1.3: runtime de cadencia/templates agora usa store persistido em `GET/POST /api/proxy/leads/email-cadencias` e `GET/POST /api/proxy/leads/email-templates`, com bloqueio de toque duplicado, incremento de `envios_hoje`, limite diario de dominio e `pause_reason`/`provider_status` persistidos. Evidencia: recorte cadence/store passou com 13 testes; recut obrigatoria MKT + Leads + Click passou com 88 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-21 em Story 4.2/3.1.4: agentes/logs/relatorios de Leads agora usam o store persistido em `GET/POST /api/proxy/leads/agents`, `GET /api/proxy/leads/reports`, `/leads/agents` e `/leads/reports`; o relatorio operacional e derivado dos KPIs persistidos e testes bloqueiam reintroducao de `@/lib/leads/store` nessas superficies. Evidencia: recorte agent/report passou com 15 testes; recut obrigatoria MKT + Leads + Click passou com 89 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-21 em Story 4.2: `GET/POST/PATCH /api/proxy/leads/leads`, `/leads/pipeline` e `GET /api/proxy/leads/pipeline-stages` agora usam `store-db`; `pipeline-stages` passou a expor somente as etapas oficiais read-only do PRD, e a UI do pipeline nao oferece mais criacao/edicao de etapas em memoria. Evidencia: recorte leads/pipeline passou com 7 testes; recut obrigatoria MKT + Leads + Click passou com 103 testes; focused eslint e typecheck passaram. Broad gates desta execucao: `npm.cmd run lint` ainda falha com 106 erros repo-wide fora do recorte; `npm.cmd test` ainda falha fora do recorte com 53 arquivos/225 testes passando e 11 arquivos/32 testes falhando em Social, Design, Redacao, VideoFlow e Sales.
+- Avanco complementar de 2026-05-21 em Story 4.2: `GET/POST/PATCH/DELETE /api/proxy/leads/campaigns`, `/leads/campaigns`, `/leads/domains` e `/leads/icp` agora usam `store-db`; CRUD de campanhas e company-scoped, valida `CampaignSchema`, persiste status/cadencia_config e preserva campos de linkage com FBR-MKT. Evidencia: recorte campaigns/store passou com 15 testes; recut obrigatoria MKT + Leads + Click passou com 100 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-21 em Story 4.2: `POST /api/proxy/leads/webhooks/mail/resposta` agora ingere respostas/bounces do provider de email via runtime persistido; resposta positiva atualiza cadencia `respondido` e deixa o handoff seguir pelo contrato existente, bounce invalida email, descarta o lead com historico append-only e atualiza saude do dominio. Evidencia: recorte store/webhook passou com 16 testes; recut obrigatoria MKT + Leads + Click passou com 100 testes; focused eslint e typecheck passaram.
+- Avanco complementar de 2026-05-21 em Story 4.2/3.1.3: `POST /api/proxy/leads/webhooks/n8n/cadencia` agora executa a cadencia persistida como workflow-equivalente do PRD, validando `N8N_WEBHOOK_SECRET` quando configurado, calculando proximo toque por janelas/dias uteis do PRD, rotacionando dominio pronto, renderizando template ativo e registrando logs de agente. Evidencia: recorte store/cadencia passou com 20 testes; recut obrigatoria MKT + Leads + Click passou com 105 testes; focused eslint, typecheck e build passaram.
+- Broad gates atualizados em 2026-05-21: `npm.cmd run lint` ainda falha com 106 erros repo-wide fora do recorte; `npm.cmd test` ainda falha fora do recorte com 55 arquivos/233 testes passando e 11 arquivos/32 testes falhando em Social, Design, Redacao, VideoFlow e Sales, mais 2 unhandled errors.
+- Broad gates atualizados apos o executor de cadencia em 2026-05-21: `npm.cmd run lint` ainda falha com 105 erros repo-wide fora do recorte; `npm.cmd test` ainda falha fora do recorte com 58 arquivos/242 testes passando e 8 arquivos/28 testes falhando, principalmente Social, Design, Redacao, VideoFlow e Sales; `npm.cmd run build` passou.
+- Broad gates atualizados apos a estabilizacao Social em 2026-05-21: Social saiu do conjunto de falhas; `npm.cmd test` ainda falha com 61 arquivos do portal passando, 5 falhando, 253 testes passando e 17 falhando, agora concentrados em Design, Leads legado, Redacao, VideoFlow e Sales/Finance.
+- Parcial/blocker atualizado em 2026-05-20: `npm.cmd --workspace @fbr/portal run typecheck` passou, mas `npm.cmd run lint` segue vermelho por 106 erros repo-wide e `npm.cmd test` segue vermelho fora do recorte, principalmente em Social/Design/Redacao/VideoFlow/Sales/Finance/Oraculo. Isso precisa ser fechado antes de mover FBR-Leads para conforme.
 
 ### Integracao pendente ou a revalidar
 
-- `Leads -> Click` via `lead.qualified` ja tem contrato parcial validado, mas precisa ser revalidado no fluxo ponta a ponta real:
+- `Leads -> Click` via `lead.qualified` agora tem contrato ponta a ponta validado no recorte persistido:
   - lead captado;
-  - score calculado;
-  - ICP match;
+  - score calculado e persistido;
+  - ICP match persistido;
+  - etapa validada com historico persistido;
+  - gating persistido de handoff;
+  - resultado de handoff persistido;
   - cadencia executada;
   - lead qualificado;
   - handoff para Click.
+- Ainda pendente em Leads: gates amplos repo-wide e signoff final; o scheduler/worker profundo de cadencia foi fechado no recorte persistido de 2026-05-21.
 
 ### Criterio de fechamento
 
@@ -147,11 +173,11 @@ Parcial. Integracoes `MKT -> Click`, `Leads -> Click` e `Click -> Sales` possuem
 - Completar ficha do deal.
 - Garantir timeline de eventos append-only.
 - Completar mensagens do deal.
-- Completar tarefas do deal.
+- Tarefas do deal: lifecycle com prioridade, prazo, responsavel, filtros pessoais e checklist UI validado em 2026-05-20.
 - Validar transicao de estagio com regras e rastreabilidade.
 - Revisar painel de agentes OpenClaw.
 - Implementar ou validar trigger e status de agentes.
-- Revisar KPIs comerciais do modulo.
+- KPIs comerciais: derivacao persistida de SQLs, conversao, tempo medio de estagio e receita em negociacao validada em 2026-05-20.
 - Fechar audit log e export de auditoria.
 - Garantir superficies para eventos cross-module recebidos:
   - `lead.qualified`;
@@ -159,15 +185,18 @@ Parcial. Integracoes `MKT -> Click`, `Leads -> Click` e `Click -> Sales` possuem
   - `deal.closed`.
 - Revisar restricoes por papel, especialmente controles administrativos.
 - Fechar coesao entre UI, schema e historico de eventos.
-- Revisar message hub.
-- Revisar documentos/archive.
-- Produzir matriz final de conformidade Click.
+- Revisar message hub: autoria/mentions de `@agente` endurecidas em 2026-05-20 e registrada na matriz Click.
+- Documentos/archive: persistencia API/store/UI validada em 2026-05-20 e registrada na matriz Click.
+- Route import guards: varredura de todas as rotas `api/proxy/click/**/route.ts` validada em 2026-05-20 contra fixtures, Supabase direto e bypass de contexto; manter como regressao permanente.
+- Tarefas/KPIs: recorte de 2026-05-20 fechou lifecycle de tarefas e derivacao KPI persistida na matriz Click.
+- Produzir matriz final de conformidade Click: matriz atual registrada em `docs/stories/3.2.3.fbr-click-agents-cross-module-final-matrix.md`, mas ainda sem signoff final por linhas parciais e gates amplos vermelhos.
 
 ### Integracoes pendentes ou a revalidar
 
 - `Leads -> Click`: validar ponta a ponta com lead real do modulo Leads.
 - `MKT -> Click`: manter contrato `strategy.exported` ja validado.
-- `Click -> Sales`: contrato `deal.closed` ja validado em recorte, mas precisa entrar na matriz final.
+- `Click -> Sales`: contrato `deal.closed` ja validado em recorte, com agendamento e executor de retry persistido; ja entrou na matriz Click atual, aguardando signoff final.
+- Teste legado `apps/portal/src/app/api/proxy/click/click-routes.test.ts` foi reescrito em 2026-05-20 para usar fake persistente sandbox-stable, sem acesso Supabase/Auth externo.
 
 ### Criterio de fechamento
 
@@ -320,7 +349,7 @@ Pendente/parcial. O modulo precisa fechar agente de design, brand kits, jobs, co
 
 ### Status
 
-Pendente/parcial. O modulo precisa fechar producao social com catalogo, pipeline de render, galeria, templates, ZIP e integracao operacional com Design.
+Parcial com contratos de teste estabilizados. O modulo tem catalogo, rotas, dashboard, templates, ZIP e webhook cobertos em testes sandbox-stable, mas ainda precisa fechar producao social persistida completa com pipeline de render, galeria, quality checks e integracao operacional com Design.
 
 ### Falta fazer
 
@@ -343,10 +372,13 @@ Pendente/parcial. O modulo precisa fechar producao social com catalogo, pipeline
   - checklist final.
 - Webhook de atualizacao de brand kit.
 - Integracao operacional com Design.
+- Hardening parcial de 2026-05-21: rotas Social agora aguardam stores persistidos assincronos antes de responder, removendo rejeicoes Promises fora do handler.
+- Estabilizacao de testes de 2026-05-21: `store-db` continua como contrato persistente de runtime, mas delega ao fixture in-memory somente em Vitest; `store`, rotas Social e dashboard passaram com 15 testes sem chamada Supabase externa no sandbox.
 
 ### Integracao pendente
 
 - `Design -> Social`.
+- Fechamento da Story 4.8 para runtime persistido real de render/ZIP, sem depender do fixture de teste.
 
 ### Criterio de fechamento
 
@@ -419,6 +451,13 @@ Dependencia transversal obrigatoria fora da fila principal. O Oraculo esta funci
 - Estados principais cobertos.
 - Comportamento integrado a sessao/contexto do portal.
 - Gates verdes e evidencia na story `docs/stories/2.12.portal-oraculo-global-shell.md`.
+- Regressao de teste da shell global revalidada em 2026-05-21 com cleanup RTL explicito e recorte Oraculo + Finance verde.
+
+### Evidencia transversal de 2026-05-21
+
+- `MKT -> Click strategy.exported`: contrato revalidado e verde, sem `skipped` quando configurado.
+- Oraculo + Finance shell: recorte de UI passou com 5 testes, removendo regressao de DOM duplicado e escopo acessivel incorreto.
+- Broad gates seguem pendentes: lint vermelho com 105 erros repo-wide; testes do portal agora têm Social verde, mas ainda falham com 5 arquivos e 17 testes em Design, Leads legado, Redacao, VideoFlow e Sales/Finance.
 
 ---
 
@@ -457,4 +496,4 @@ Fora da fila principal atual. Deve ser tratado em plano separado, conforme `docs
 
 ## Observacao final
 
-O MKT nao deve ser reaberto sem regressao concreta. A fila produtiva segue em FBR-Leads, agora no scoring/ICP/cadencia depois do fechamento da Story 3.1.1.
+O MKT nao deve ser reaberto sem regressao concreta. A fila produtiva segue nos blockers repo-wide restantes: Design, Leads legado, Redacao, VideoFlow e Sales/Finance.

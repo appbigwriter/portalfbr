@@ -14,6 +14,21 @@ export const SYSTEM_LEAD_STAGE_IDS = [
 export const LeadEtapaSchema = z.string().min(1);
 export type LeadEtapa = z.infer<typeof LeadEtapaSchema>;
 
+export const OfficialLeadStageSchema = z.enum(SYSTEM_LEAD_STAGE_IDS);
+export type OfficialLeadStage = z.infer<typeof OfficialLeadStageSchema>;
+
+export const LeadStageHistorySchema = z.object({
+  id: z.string().uuid().optional(),
+  empresa_id: z.string().uuid(),
+  lead_id: z.string().uuid(),
+  actor_user_id: z.string().uuid(),
+  previous_stage: OfficialLeadStageSchema,
+  next_stage: OfficialLeadStageSchema,
+  reason: z.string().min(1),
+  created_at: z.string().optional(),
+});
+export type LeadStageHistory = z.infer<typeof LeadStageHistorySchema>;
+
 export const LeadFonteSchema = z.enum(['linkedin', 'cnpj_biz', 'google_maps', 'site', 'manual']);
 export type LeadFonte = z.infer<typeof LeadFonteSchema>;
 
@@ -159,6 +174,8 @@ export const DomainSchema = z.object({
   open_rate: z.number().min(0).max(100).default(0),
   spam_complaint_rate: z.number().min(0).max(100).default(0),
   blacklist: z.boolean().default(false),
+  pause_reason: z.string().optional(),
+  provider_status: z.enum(['not_configured', 'ready', 'error']).default('not_configured'),
   spf_ok: z.boolean().default(false),
   dkim_ok: z.boolean().default(false),
   dmarc_ok: z.boolean().default(false),
@@ -373,6 +390,26 @@ export const LeadQualifiedEventSchema = z.object({
   }),
 });
 export type LeadQualifiedEvent = z.infer<typeof LeadQualifiedEventSchema>;
+
+export const LeadHandoffDeliveryStatusSchema = z.enum(['sent', 'failed', 'retry_pending']);
+export type LeadHandoffDeliveryStatus = z.infer<typeof LeadHandoffDeliveryStatusSchema>;
+
+export const LeadHandoffDeliverySchema = z.object({
+  id: z.string().uuid().optional(),
+  company_id: z.string().uuid(),
+  lead_id: z.string().uuid(),
+  event: z.literal('lead.qualified'),
+  status: LeadHandoffDeliveryStatusSchema,
+  click_deal_id: z.string().nullable().optional(),
+  http_status: z.number().int().nullable().optional(),
+  response_body: z.record(z.string(), z.unknown()).nullable().optional(),
+  error_message: z.string().nullable().optional(),
+  attempt: z.number().int().min(1),
+  next_attempt_at: z.string().nullable().optional(),
+  event_payload: LeadQualifiedEventSchema,
+  created_at: z.string().optional(),
+});
+export type LeadHandoffDelivery = z.infer<typeof LeadHandoffDeliverySchema>;
 
 export const ReportSchema = z.object({
   id: z.string().uuid().optional(),

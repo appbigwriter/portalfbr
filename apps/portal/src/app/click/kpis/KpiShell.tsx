@@ -67,7 +67,7 @@ export function KpiShell({ kpis, deals }: { kpis: ClickKpi[]; deals: ClickDeal[]
         {kpis.map((kpi) => (
           <article key={kpi.id}>
             <span>{kpi.name}</span>
-            <strong>{kpi.name.includes('Receita') ? formatCurrency(funnel.totalValue) : kpi.value}</strong>
+            <strong>{kpi.name.includes('Receita') ? formatCurrency(kpi.value) : kpi.value}</strong>
             <small>{kpi.trend > 0 ? '+' : ''}{kpi.trend}%</small>
           </article>
         ))}

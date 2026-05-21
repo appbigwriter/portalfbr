@@ -9,6 +9,7 @@ import {
   createMktChatTextDeltaStream,
   createMktChatSseStream,
   detectMktChatInconsistencyFlags,
+  detectMktChatPreferredTone,
   detectMktChatRefinementIntents,
   normalizeMktChatHistory,
   selectChatContextWindow,
@@ -178,7 +179,7 @@ describe('MKT chat context', () => {
         id: crypto.randomUUID(),
         estrategia_id: estrategiaId,
         role: 'user',
-        conteudo: 'E se reduzirmos o budget pela metade?',
+        conteudo: 'E se reduzirmos o budget pela metade e deixarmos o tom mais irreverente?',
         created_at: '2026-05-13T10:00:00.000Z',
       },
       {
@@ -193,10 +194,13 @@ describe('MKT chat context', () => {
 
     const prompt = buildMktChatSystemPrompt(ctx);
 
-    expect(prompt).toContain('E se reduzirmos o budget pela metade?');
+    expect(prompt).toContain('E se reduzirmos o budget pela metade');
     expect(prompt).toContain('Redistribua verba para LinkedIn');
     expect(prompt).toContain('canais da estrategia sem calendario: google_ads');
     expect(prompt).toContain('revisar objetivo e budget da campanha');
+    expect(prompt).toContain('Tom de voz preferido:');
+    expect(prompt).toContain('"valor":"irreverente"');
+    expect(prompt).toContain('"origem":"historico_usuario"');
   });
 
   it('uses only the latest 20 messages for the model context window', () => {
@@ -289,6 +293,28 @@ describe('MKT chat context', () => {
     expect(output).toContain('event: done');
   });
 
+  it('terminates failed assistant streams with an error event followed by done', async () => {
+    async function* brokenChunks() {
+      yield 'Parcial';
+      throw new Error('LLM interrompido');
+    }
+
+    const reader = createMktChatSseStream(brokenChunks()).getReader();
+    const decoder = new TextDecoder();
+    let output = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      output += decoder.decode(value, { stream: true });
+    }
+
+    expect(output).toContain('event: delta');
+    expect(output).toContain('event: error');
+    expect(output).toContain('"message":"LLM interrompido"');
+    expect(output.trim().endsWith('event: done\ndata: {}')).toBe(true);
+  });
+
   it('streams local fallback responses as small deltas for consistent sidebar rendering', async () => {
     const deltas: string[] = [];
 
@@ -347,6 +373,52 @@ describe('MKT chat context', () => {
       'strategy_parameter_tuning',
       'copy_variant_generation',
     ]);
+  });
+
+  it('derives the PRD preferred voice tone from recent user chat history before falling back to the active strategy', () => {
+    expect(detectMktChatPreferredTone(context())).toEqual({
+      valor: 'Consultivo',
+      origem: 'estrategia_atual',
+      estrategia_tom_atual: 'Consultivo',
+    });
+
+    const ctx = context();
+    ctx.history = [
+      {
+        id: crypto.randomUUID(),
+        estrategia_id: estrategiaId,
+        role: 'user',
+        conteudo: 'Pode deixar a proxima resposta com tom neutro?',
+        created_at: '2026-05-13T10:00:00.000Z',
+      },
+      {
+        id: crypto.randomUUID(),
+        estrategia_id: estrategiaId,
+        role: 'assistant',
+        conteudo: 'Sim, mantenho a versao atual preservada.',
+        created_at: '2026-05-13T10:00:10.000Z',
+      },
+      {
+        id: crypto.randomUUID(),
+        estrategia_id: estrategiaId,
+        role: 'user',
+        conteudo: 'Agora torne o tom mais formal para diretores.',
+        created_at: '2026-05-13T10:00:20.000Z',
+      },
+    ];
+
+    expect(detectMktChatPreferredTone(ctx)).toEqual({
+      valor: 'formal',
+      origem: 'historico_usuario',
+      estrategia_tom_atual: 'Consultivo',
+    });
+    expect(buildMktChatContextManifest(ctx).estrategia).toEqual(expect.objectContaining({
+      tom_de_voz_atual: 'Consultivo',
+      tom_de_voz_preferido: 'formal',
+      tom_de_voz_origem: 'historico_usuario',
+    }));
+    expect(buildMktChatFallbackResponse({ context: ctx, message: 'Quais proximos passos?' }))
+      .toContain('Tom de voz preferido: formal (historico_usuario).');
   });
 
   it('queues versioned strategy refinement only for actionable chat requests', () => {

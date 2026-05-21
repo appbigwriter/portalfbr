@@ -5,5 +5,5 @@ export async function GET(request: Request) {
   const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
-  return Response.json({ agents: listAgents() });
+  return Response.json({ agents: await listAgents(context) });
 }

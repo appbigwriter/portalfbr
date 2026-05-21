@@ -8,7 +8,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ag
   try {
     const { agentId } = await params;
     const body = (await request.json()) as { paused?: boolean };
-    const result = setAgentPaused(context, agentId, Boolean(body.paused));
+    const result = await setAgentPaused(context, agentId, Boolean(body.paused));
     return Response.json(result.body, { status: result.status });
   } catch (error) {
     return jsonError(error);

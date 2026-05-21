@@ -369,6 +369,7 @@ describe('MKT chat route contract', () => {
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.OPENROUTER_BASE_URL;
     delete process.env.OPENROUTER_MODEL;
+    delete process.env.LLM_MODEL;
   });
 
   it('returns persisted history with contextual suggestions and inconsistency flags', async () => {
@@ -602,7 +603,8 @@ describe('MKT chat route contract', () => {
     expect(stream).toContain('event: delta');
     expect(stream).toContain('event: done');
     expect(assistantText).toContain('Contexto operacional considerado');
-    expect(assistantText).toContain('Manifesto PRD: diagnostico=aprovado, estrategia=versao_ativa');
+    expect(assistantText).toContain('Historico considerado: user: Reduza o budget e antecipe o calendario.');
+    expect(assistantText).toContain('Manifesto PRD: diagnostico=aprovado, estrategia=versao_ativa, copy=1 variantes, captacao=1 lead magnets, calendario=1 itens, roadmap=1 tarefas, historico=1 turnos.');
     expect(assistantText).toContain('Transforme autoridade em pipeline.');
     expect(assistantText).toContain('2026-05-14 linkedin/organico');
     expect(assistantText).toContain('0-30d');
@@ -693,12 +695,72 @@ describe('MKT chat route contract', () => {
           expect.objectContaining({ role: 'system', content: expect.stringContaining('Copy e captacao:') }),
           expect.objectContaining({ role: 'system', content: expect.stringContaining('Manifesto do contexto PRD:') }),
           expect.objectContaining({ role: 'system', content: expect.stringContaining('Roadmap:') }),
+          expect.objectContaining({ role: 'system', content: expect.stringContaining('Simule uma mudanca de budget com impacto no calendario.') }),
           expect.objectContaining({ role: 'user', content: 'Simule uma mudanca de budget com impacto no calendario.' }),
         ]),
       }),
     );
     expect(mockState.savedMessages.map((message) => message.role)).toEqual(['user', 'assistant']);
     expect(mockState.savedMessages[1]?.conteudo).toBe(llmMocks.state.text);
+  });
+
+  it('persists an assistant error marker when an LLM stream fails after partial deltas', async () => {
+    process.env.OPENAI_API_KEY = 'test-key';
+    llmMocks.streamText.mockImplementationOnce(() => ({
+      textStream: (async function* () {
+        yield 'Resposta parcial';
+        throw new Error('Conexao LLM encerrada');
+      })(),
+      toTextStreamResponse: () => new Response(''),
+    }));
+
+    const response = await POST(
+      request({
+        method: 'POST',
+        body: JSON.stringify({ message: 'Simule budget e calendario com streaming parcial.' }),
+      }),
+      { params: Promise.resolve({ id: mockState.estrategiaId }) },
+    );
+    const stream = await readStream(response);
+
+    expect(response.status).toBe(200);
+    expect(collectSseDeltas(stream)).toBe('Resposta parcial');
+    expect(stream).toContain('event: error');
+    expect(stream).toContain('"message":"Conexao LLM encerrada"');
+    expect(stream.trim().endsWith('event: done\ndata: {}')).toBe(true);
+    expect(mockState.savedMessages.map((message) => message.role)).toEqual(['user', 'assistant']);
+    expect(mockState.savedMessages[1]?.conteudo).toBe(
+      'Resposta interrompida durante o streaming do assistente: Conexao LLM encerrada',
+    );
+  });
+
+  it('uses the ZAI/OpenClaw-compatible key for streaming chat before falling back locally', async () => {
+    process.env.ZAI_API_KEY = 'zai-test-key';
+    process.env.LLM_MODEL = 'fbr-mkt-chat';
+
+    const response = await POST(
+      request({
+        method: 'POST',
+        body: JSON.stringify({ message: 'Refine o posicionamento sem perder o contexto do roadmap.' }),
+      }),
+      { params: Promise.resolve({ id: mockState.estrategiaId }) },
+    );
+    const stream = await readStream(response);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(collectSseDeltas(stream)).toBe(llmMocks.state.text);
+    expect(llmMocks.streamText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: { model: 'fbr-mkt-chat' },
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: 'system', content: expect.stringContaining('Manifesto do contexto PRD:') }),
+          expect.objectContaining({ role: 'system', content: expect.stringContaining('Roadmap:') }),
+          expect.objectContaining({ role: 'user', content: 'Refine o posicionamento sem perder o contexto do roadmap.' }),
+        ]),
+      }),
+    );
+    expect(mockState.savedMessages.map((message) => message.role)).toEqual(['user', 'assistant']);
   });
 
   it('applies the PRD chat rate limit per user and strategy', async () => {
@@ -714,5 +776,29 @@ describe('MKT chat route contract', () => {
       `chat:${mockState.userId}:${mockState.companyId}:${mockState.estrategiaId}`,
       { windowMs: 60_000, maxRequests: 10 },
     );
+  });
+
+  it('keeps security headers on persisted chat rate-limit rejections before saving messages', async () => {
+    vi.mocked(checkPersistentRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() + 60_000,
+      source: 'supabase',
+    });
+
+    const response = await POST(
+      request({
+        method: 'POST',
+        body: JSON.stringify({ message: 'Mensagem bloqueada pelo limite.' }),
+      }),
+      { params: Promise.resolve({ id: mockState.estrategiaId }) },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(body).toEqual({ code: 'RATE_LIMITED' });
+    expect(mockState.savedMessages).toHaveLength(0);
+    expect(enqueueJob).not.toHaveBeenCalled();
   });
 });

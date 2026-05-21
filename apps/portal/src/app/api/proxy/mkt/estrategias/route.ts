@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   const rl = await checkPersistentRateLimit(`estrategias:${context.companyId}`, MKT_RATE_LIMITS.estrategias ?? { windowMs: 60_000, maxRequests: 30 });
-  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!rl.allowed) return withSecurityHeaders(rateLimitResponse(rl));
 
   try {
     const contentType = request.headers.get('content-type') || '';

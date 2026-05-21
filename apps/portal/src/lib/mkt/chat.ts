@@ -58,6 +58,7 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
   const suggestions = buildMktChatProactiveSuggestions(context);
   const operationalDigest = buildMktChatOperationalDigest(context);
   const contextManifest = buildMktChatContextManifest(context);
+  const preferredTone = detectMktChatPreferredTone(context);
 
   return [
     'Voce e o assistente contextual do FBR-MKT.',
@@ -102,6 +103,7 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
     })}`,
     `Calendario: ${JSON.stringify(calendarSummary)}`,
     `Roadmap: ${JSON.stringify(roadmapSummary)}`,
+    `Tom de voz preferido: ${JSON.stringify(preferredTone)}`,
     `Manifesto do contexto PRD: ${JSON.stringify(contextManifest)}`,
     `Resumo operacional: ${JSON.stringify(operationalDigest)}`,
     `Historico recente: ${JSON.stringify(historySummary)}`,
@@ -133,6 +135,7 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
   const refinementIntents = detectMktChatRefinementIntents(message);
   const operationalDigest = buildMktChatOperationalDigest(context);
   const contextManifest = buildMktChatContextManifest(context);
+  const preferredTone = detectMktChatPreferredTone(context);
 
   return [
     `Resposta contextual provisoria para "${context.estrategia.nome}".`,
@@ -141,6 +144,7 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
     `Manifesto PRD: diagnostico=${contextManifest.diagnostico.status}, estrategia=${contextManifest.estrategia.status}, copy=${contextManifest.copy.total_variantes} variantes, captacao=${contextManifest.captacao.total_lead_magnets} lead magnets, calendario=${contextManifest.calendario.total_itens} itens, roadmap=${contextManifest.roadmap.total_tarefas} tarefas, historico=${contextManifest.historico.turnos_considerados} turnos.`,
     `Contexto operacional considerado: ${operationalDigest.diagnostico}; ${operationalDigest.estrategia}; ${operationalDigest.copy}; ${operationalDigest.calendario}; ${operationalDigest.roadmap}.`,
     `Fonte do briefing: ${context.estrategia.doc_path ?? 'Nao informada'}; nicho ${context.diagnostico?.nicho ?? context.estrategia.nicho ?? 'Nao informado'}; budget diagnostico ${context.diagnostico?.budget_estimado ?? 'nao estimado'}; timeline diagnostico ${context.diagnostico?.timeline_estimado ?? 'nao estimada'}.`,
+    `Tom de voz preferido: ${preferredTone.valor ?? 'nao informado'} (${preferredTone.origem}).`,
     '',
     `UVP: ${context.diagnostico?.uvp ?? strategy?.posicionamento.uvp ?? 'Nao definida'}`,
     `Persona principal: ${context.diagnostico?.persona.nome ?? 'Nao definida'}`,
@@ -170,7 +174,14 @@ export async function* createMktChatTextDeltaStream(text: string): AsyncIterable
   }
 }
 
-export function createMktChatSseStream(textStream: AsyncIterable<string>): ReadableStream<Uint8Array> {
+export interface MktChatSseStreamOptions {
+  onError?: (message: string) => Promise<void> | void;
+}
+
+export function createMktChatSseStream(
+  textStream: AsyncIterable<string>,
+  options: MktChatSseStreamOptions = {},
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
 
   return new ReadableStream<Uint8Array>({
@@ -184,7 +195,13 @@ export function createMktChatSseStream(textStream: AsyncIterable<string>): Reada
         controller.enqueue(encoder.encode('event: done\ndata: {}\n\n'));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Erro desconhecido no stream do chat.';
+        try {
+          await options.onError?.(message);
+        } catch {
+          // The stream contract still terminates even if persistence of the error marker fails.
+        }
         controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ message })}\n\n`));
+        controller.enqueue(encoder.encode('event: done\ndata: {}\n\n'));
       } finally {
         controller.close();
       }
@@ -290,10 +307,7 @@ export function detectMktChatInconsistencyFlags(context: MktChatContext): string
 }
 
 export function detectMktChatRefinementIntents(message: string): MktChatRefinementIntent[] {
-  const normalized = message
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+  const normalized = normalizeForIntentDetection(message);
   const intents = new Set<MktChatRefinementIntent>();
 
   if (/\b(tom|voz|formal|informal|direto|consultivo|persuasivo)\b/.test(normalized)) {
@@ -319,15 +333,51 @@ export function detectMktChatRefinementIntents(message: string): MktChatRefineme
   return [...intents];
 }
 
+export function detectMktChatPreferredTone(context: MktChatContext) {
+  const strategyTone = context.versao?.conteudo.posicionamento.tom_de_voz ?? null;
+  const tonePatterns = [
+    { value: 'formal', pattern: /\bformal\b/ },
+    { value: 'informal', pattern: /\binformal\b/ },
+    { value: 'direto', pattern: /\bdiret[oa]\b/ },
+    { value: 'consultivo', pattern: /\bconsultiv[oa]\b/ },
+    { value: 'persuasivo', pattern: /\bpersuasiv[oa]\b/ },
+    { value: 'neutro', pattern: /\bneutr[oa]\b/ },
+    { value: 'irreverente', pattern: /\birreverente\b/ },
+  ];
+
+  for (const message of [...context.history].reverse()) {
+    if (message.role !== 'user') continue;
+    const normalized = normalizeForIntentDetection(message.conteudo);
+    const match = tonePatterns.find((tone) => tone.pattern.test(normalized));
+    if (match) {
+      return {
+        valor: match.value,
+        origem: 'historico_usuario',
+        estrategia_tom_atual: strategyTone,
+      };
+    }
+  }
+
+  return {
+    valor: strategyTone,
+    origem: strategyTone ? 'estrategia_atual' : 'ausente',
+    estrategia_tom_atual: strategyTone,
+  };
+}
+
 export function shouldQueueMktChatStrategyRefinement(message: string, intents = detectMktChatRefinementIntents(message)): boolean {
   if (intents.length === 0) return false;
 
-  const normalized = message
+  const normalized = normalizeForIntentDetection(message);
+
+  return /\b(ajust\w*|alter\w*|mude|mudar|troque|trocar|refin\w*|simul\w*|gere|gerar|crie|criar|reduz\w*|aument\w*|redistribu\w*|antecip\w*|adi\w*|torne|faca)\b/.test(normalized);
+}
+
+function normalizeForIntentDetection(value: string) {
+  return value
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
-
-  return /\b(ajust\w*|alter\w*|mude|mudar|troque|trocar|refin\w*|simul\w*|gere|gerar|crie|criar|reduz\w*|aument\w*|redistribu\w*|antecip\w*|adi\w*|torne|faca)\b/.test(normalized);
 }
 
 export function buildMktChatProactiveSuggestions(context: MktChatContext): string[] {
@@ -366,6 +416,7 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
   const firstCopy = context.copy[0];
   const firstCalendarItem = context.calendario[0];
   const firstRoadmapTask = context.roadmap[0];
+  const preferredTone = detectMktChatPreferredTone(context);
 
   return {
     diagnostico: [
@@ -381,6 +432,7 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
     estrategia: [
       `versao ${context.versao?.versao ?? context.estrategia.versao ?? 'sem versao'}`,
       `tom ${strategy?.posicionamento.tom_de_voz ?? 'nao definido'}`,
+      `tom preferido ${preferredTone.valor ?? 'nao informado'} (${preferredTone.origem})`,
       `canais ${(strategy?.mix_canais.map((item) => `${item.nome}:${item.percentual_alocacao}%`).join(', ')) || 'nao definidos'}`,
       `campanha ${primaryCampaign ? `${primaryCampaign.nome} (${primaryCampaign.budget ?? 'budget nao definido'})` : 'nao definida'}`,
     ].join(', '),
@@ -398,6 +450,7 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
 
 export function buildMktChatContextManifest(context: MktChatContext) {
   const strategy = context.versao?.conteudo;
+  const preferredTone = detectMktChatPreferredTone(context);
 
   return {
     estrategia_id: context.estrategia.id ?? null,
@@ -414,6 +467,9 @@ export function buildMktChatContextManifest(context: MktChatContext) {
     estrategia: {
       status: context.versao ? 'versao_ativa' : 'sem_versao_ativa',
       versao: context.versao?.versao ?? context.estrategia.versao ?? null,
+      tom_de_voz_atual: strategy?.posicionamento.tom_de_voz ?? null,
+      tom_de_voz_preferido: preferredTone.valor,
+      tom_de_voz_origem: preferredTone.origem,
       canais: strategy?.mix_canais.length ?? 0,
       campanhas: strategy?.campanhas.length ?? 0,
       kpis: strategy?.kpis.length ?? 0,

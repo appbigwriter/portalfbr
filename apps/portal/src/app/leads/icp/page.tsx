@@ -1,11 +1,11 @@
 import { getLeadsPageContext } from '@/lib/leads/context';
-import { listICPs } from '@/lib/leads/store';
+import { listICPsDb } from '@/lib/leads/store-db';
 import { LeadsICP } from '../_components/LeadsICP';
 import '../leads.css';
 
 export default async function LeadsICPPage() {
   const context = await getLeadsPageContext();
-  const icps = await listICPs(context);
+  const icps = await listICPsDb(context);
 
   return <LeadsICP icps={icps} />;
 }

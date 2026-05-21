@@ -7,7 +7,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    return Response.json(generateZipPackage(context, body.job_id, body.arte_ids));
+    return Response.json(await generateZipPackage(context, body.job_id, body.arte_ids));
   } catch (error) {
     return jsonError(error);
   }

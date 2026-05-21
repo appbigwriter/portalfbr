@@ -1,14 +1,19 @@
 export const clickStages = ['contato_inicial', 'descoberta', 'proposta', 'negociacao', 'fechamento'] as const;
 export const clickSources = ['fbr_leads', 'manual'] as const;
 export const clickPriorities = ['baixa', 'media', 'alta'] as const;
+export const clickTaskPriorities = ['baixa', 'media', 'alta', 'urgente'] as const;
+export const clickTaskStatuses = ['open', 'in_progress', 'done', 'canceled'] as const;
 export const clickAgentSlots = ['sdr', 'qualificador', 'proposta', 'negociador', 'closer', 'sucesso'] as const;
 
 export type ClickStage = (typeof clickStages)[number];
 export type ClickSource = (typeof clickSources)[number];
 export type ClickPriority = (typeof clickPriorities)[number];
+export type ClickTaskPriority = (typeof clickTaskPriorities)[number];
+export type ClickTaskStatus = (typeof clickTaskStatuses)[number];
 export type ClickAgentSlot = (typeof clickAgentSlots)[number];
 export type ClickUserRole = 'admin' | 'operator';
 export type ClickActorType = 'human' | 'agent' | 'system';
+export type ClickDispositionStatus = 'archived' | 'discarded';
 
 export interface ClickRequestContext {
   userId: string;
@@ -52,6 +57,7 @@ export interface ClickMessage {
   actorType: ClickActorType;
   body: string;
   createdAt: string;
+  mentions?: string[];
 }
 
 export interface ClickTask {
@@ -59,9 +65,12 @@ export interface ClickTask {
   workspaceId: string;
   dealId: string;
   title: string;
-  status: 'open' | 'done';
+  description?: string;
+  priority: ClickTaskPriority;
+  status: ClickTaskStatus;
   assigneeId?: string;
   dueAt?: string;
+  createdAt: string;
 }
 
 export interface ClickDeal {
@@ -81,6 +90,10 @@ export interface ClickDeal {
   leadId?: string;
   priority: ClickPriority;
   activeAgentSlot?: ClickAgentSlot;
+  dispositionStatus?: ClickDispositionStatus | null;
+  dispositionReason?: string | null;
+  disposedAt?: string | null;
+  disposedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -89,12 +102,25 @@ export interface ClickDealHistory {
   id: string;
   workspaceId: string;
   dealId: string;
-  type: 'created' | 'lead_received' | 'stage_changed' | 'message_sent' | 'task_updated' | 'agent_triggered' | 'cross_module_event';
+  type: 'created' | 'lead_received' | 'stage_changed' | 'message_sent' | 'task_updated' | 'agent_triggered' | 'cross_module_event' | 'document_uploaded' | 'deal_disposition_changed';
   actorId: string;
   actorType: ClickActorType;
   description: string;
   createdAt: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface ClickDealDocument {
+  id: string;
+  workspaceId: string;
+  dealId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  storagePath: string;
+  uploadedBy: string;
+  createdAt: string;
+  signedUrl?: string;
 }
 
 export interface ClickAgent {

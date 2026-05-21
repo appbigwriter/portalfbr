@@ -4,21 +4,12 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
 import { createDealSchema } from '@/lib/click/schemas';
-import type { ClickAgent, ClickDeal, ClickDealHistory, ClickKpi, ClickMessage, ClickStage, ClickTask } from '@/lib/click/types';
+import type { ClickAgent, ClickDeal, ClickDealDocument, ClickDealHistory, ClickKpi, ClickMessage, ClickStage, ClickTask } from '@/lib/click/types';
 import { AgentDashboard } from './AgentDashboard';
 import { requestJson } from './api';
 import { CreateDealModal } from './CreateDealModal';
 import { DealDetail } from './DealDetail';
-import { formatCurrency } from './format';
 import { PipelineBoard } from './PipelineBoard';
-
-const stageLabels: Record<ClickStage, string> = {
-  contato_inicial: 'Contato inicial',
-  descoberta: 'Descoberta',
-  proposta: 'Proposta',
-  negociacao: 'Negociacao',
-  fechamento: 'Fechamento',
-};
 
 const discardReasons = ['Sem fit com ICP', 'Sem resposta apos follow-up', 'Budget insuficiente', 'Concorrente escolhido'] as const;
 
@@ -26,8 +17,8 @@ export function ClickWorkspace({
   companyId,
   initialAgents,
   initialDeals,
+  initialDocumentsByDeal,
   initialHistory,
-  initialKpis,
   initialMessages,
   initialTasks,
   isAdmin,
@@ -35,6 +26,7 @@ export function ClickWorkspace({
   companyId: string;
   initialAgents: ClickAgent[];
   initialDeals: ClickDeal[];
+  initialDocumentsByDeal: Record<string, ClickDealDocument[]>;
   initialHistory: ClickDealHistory[];
   initialKpis: ClickKpi[];
   initialMessages: ClickMessage[];
@@ -44,73 +36,21 @@ export function ClickWorkspace({
   const [agents, setAgents] = useState(initialAgents);
   const [deals, setDeals] = useState(initialDeals);
   const [messages, setMessages] = useState(initialMessages);
+  const [tasks, setTasks] = useState(initialTasks);
   const [history, setHistory] = useState(initialHistory);
   const [selectedId, setSelectedId] = useState(initialDeals[0]?.id ?? '');
   const [modalOpen, setModalOpen] = useState(false);
-  const [disposedDeals, setDisposedDeals] = useState<Record<string, { kind: 'archived' | 'discarded'; reason: string }>>({});
+  const [documentsByDeal] = useState(initialDocumentsByDeal);
   const [discardReason, setDiscardReason] = useState<(typeof discardReasons)[number]>(discardReasons[0]);
-  const documentsByDeal = useMemo<Record<string, Array<{ id: string; name: string; mimeType: string; createdAt: string }>>>(
-    () => ({
-      'deal-1': [
-        { id: 'doc-1', name: 'diagnostico-comercial.pdf', mimeType: 'application/pdf', createdAt: new Date(Date.now() - 86_400_000).toISOString() },
-      ],
-      'deal-2': [
-        { id: 'doc-2', name: 'proposta-beta-tech.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', createdAt: new Date(Date.now() - 172_800_000).toISOString() },
-      ],
-      'deal-4': [
-        { id: 'doc-3', name: 'contrato-minuta.pdf', mimeType: 'application/pdf', createdAt: new Date(Date.now() - 43_200_000).toISOString() },
-      ],
-    }),
-    [],
-  );
 
-  const activeDeals = useMemo(() => deals.filter((deal) => !disposedDeals[deal.id]), [deals, disposedDeals]);
+  const activeDeals = useMemo(() => deals.filter((deal) => !deal.dispositionStatus), [deals]);
   const selectedDeal = activeDeals.find((deal) => deal.id === selectedId) ?? activeDeals[0];
-
-  const totalValue = useMemo(() => activeDeals.reduce((sum, deal) => sum + deal.valueCents, 0), [activeDeals]);
-
-  const stageCounts = useMemo(() => {
-    const counts: Record<ClickStage, number> = { contato_inicial: 0, descoberta: 0, proposta: 0, negociacao: 0, fechamento: 0 };
-    for (const deal of activeDeals) counts[deal.stage]++;
-    return counts;
-  }, [activeDeals]);
 
   const incomingSqlDeals = useMemo(
     () =>
       activeDeals
         .filter((deal) => deal.source === 'fbr_leads' && deal.stage === 'contato_inicial')
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
-    [activeDeals],
-  );
-
-  const stalledDeals = useMemo(
-    () =>
-      activeDeals
-        .filter((deal) => deal.stage !== 'fechamento' && Date.now() - Date.parse(deal.updatedAt) > 1000 * 60 * 60 * 24 * 3)
-        .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt)),
-    [activeDeals],
-  );
-
-  const closingDeals = useMemo(
-    () => activeDeals.filter((deal) => deal.stage === 'fechamento').sort((a, b) => b.score - a.score),
-    [activeDeals],
-  );
-
-  const workQueue = useMemo(
-    () =>
-      activeDeals
-        .slice()
-        .sort((a, b) => {
-          const weight = (deal: ClickDeal) => {
-            if (deal.stage === 'contato_inicial' && deal.source === 'fbr_leads') return 4;
-            if (deal.stage === 'negociacao') return 3;
-            if (deal.stage === 'proposta') return 2;
-            return 1;
-          };
-
-          return weight(b) - weight(a) || b.score - a.score;
-        })
-        .slice(0, 5),
     [activeDeals],
   );
 
@@ -165,50 +105,49 @@ export function ClickWorkspace({
     return payload.deal;
   }
 
-  function appendHistoryEntry(dealId: string, description: string, actorType: 'human' | 'agent' | 'system' = 'human') {
-    setHistory((current) => [
-      ...current,
-      {
-        id: `history-ui-${current.length + 1}`,
-        workspaceId: selectedDeal?.workspaceId ?? companyId,
-        dealId,
-        type: 'stage_changed',
-        actorId: actorType === 'human' ? selectedDeal?.userId ?? 'operator-1' : 'system',
-        actorType,
-        description,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-  }
-
   function focusDeal(dealId: string) {
     setSelectedId(dealId);
   }
 
-  function archiveDeal() {
+  async function archiveDeal() {
     if (!selectedDeal) return;
 
-    setDisposedDeals((current) => ({
-      ...current,
-      [selectedDeal.id]: { kind: 'archived', reason: 'Primeiro negocio pronto para handoff ao FBR-Sales' },
-    }));
-    appendHistoryEntry(selectedDeal.id, 'Deal arquivado como ganho e sinalizado para handoff ao FBR-Sales.', 'system');
+    await persistDisposition(selectedDeal.id, 'archived', 'Primeiro negocio pronto para handoff ao FBR-Sales');
   }
 
-  function discardDeal() {
+  async function discardDeal() {
     if (!selectedDeal) return;
 
-    setDisposedDeals((current) => ({
+    await persistDisposition(selectedDeal.id, 'discarded', discardReason);
+  }
+
+  async function persistDisposition(dealId: string, status: 'archived' | 'discarded', reason: string) {
+    const payload = await requestJson<{ deal: ClickDeal }>(`/api/proxy/click/deals/${dealId}/disposition`, {
+      body: JSON.stringify({ status, reason }),
+      method: 'POST',
+    });
+
+    setDeals((current) => current.map((deal) => (deal.id === dealId ? payload.deal : deal)));
+    setHistory((current) => [
       ...current,
-      [selectedDeal.id]: { kind: 'discarded', reason: discardReason },
-    }));
-    appendHistoryEntry(selectedDeal.id, `Deal descartado com motivo: ${discardReason}.`);
+      {
+        id: `history-ui-${current.length + 1}`,
+        workspaceId: payload.deal.workspaceId,
+        dealId,
+        type: 'deal_disposition_changed',
+        actorId: payload.deal.disposedBy ?? payload.deal.userId,
+        actorType: 'human',
+        description: `Deal ${status === 'archived' ? 'arquivado' : 'descartado'} com motivo: ${reason}.`,
+        createdAt: payload.deal.disposedAt ?? new Date().toISOString(),
+        metadata: { status, reason },
+      },
+    ]);
   }
 
   async function sendMessage(dealId: string, body: string) {
     const payload = await requestJson<{ message: ClickMessage }>(`/api/proxy/click/deals/${dealId}/messages`, {
       body: JSON.stringify({
-        actorType: body.includes('@') ? 'agent' : 'human',
+        actorType: 'human',
         body,
       }),
       method: 'POST',
@@ -227,6 +166,46 @@ export function ClickWorkspace({
         createdAt: payload.message.createdAt,
       },
     ]);
+  }
+
+  async function saveTask(dealId: string, input: {
+    id?: string;
+    title: string;
+    description?: string | null;
+    assigneeId?: string | null;
+    dueAt?: string | null;
+    priority?: ClickTask['priority'];
+    status?: ClickTask['status'];
+  }) {
+    const payload = await requestJson<{ task: ClickTask }>(`/api/proxy/click/deals/${dealId}/tasks`, {
+      body: JSON.stringify(input),
+      method: input.id ? 'PATCH' : 'POST',
+    });
+    setTasks((current) => {
+      const exists = current.some((task) => task.id === payload.task.id);
+      return exists
+        ? current.map((task) => (task.id === payload.task.id ? payload.task : task))
+        : [...current, payload.task];
+    });
+    setHistory((current) => [
+      ...current,
+      {
+        id: `history-ui-${current.length + 1}`,
+        workspaceId: payload.task.workspaceId,
+        dealId,
+        type: 'task_updated',
+        actorId: payload.task.assigneeId ?? companyId,
+        actorType: 'human',
+        description: `Tarefa ${payload.task.status}.`,
+        createdAt: new Date().toISOString(),
+        metadata: {
+          taskId: payload.task.id,
+          priority: payload.task.priority,
+          dueAt: payload.task.dueAt ?? null,
+        },
+      },
+    ]);
+    return payload.task;
   }
 
   async function handleAgentPausedChange(agent: ClickAgent, paused: boolean) {
@@ -315,10 +294,11 @@ export function ClickWorkspace({
               messages={messages}
               onMessage={sendMessage}
               onMove={moveDeal}
-              tasks={initialTasks}
-              {...(disposedDeals[selectedDeal.id]
+              onTaskSave={saveTask}
+              tasks={tasks}
+              {...(selectedDeal.dispositionStatus
                 ? {
-                    dispositionLabel: `${disposedDeals[selectedDeal.id]!.kind === 'archived' ? 'Arquivado' : 'Descartado'} · ${disposedDeals[selectedDeal.id]!.reason}`,
+                    dispositionLabel: `${selectedDeal.dispositionStatus === 'archived' ? 'Arquivado' : 'Descartado'} - ${selectedDeal.dispositionReason}`,
                   }
                 : {})}
             />

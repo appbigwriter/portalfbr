@@ -18,7 +18,7 @@ export async function POST(
     `report_outputs:${context.userId}:${context.companyId}:${estrategiaId}`,
     MKT_RATE_LIMITS.generacao ?? { windowMs: 60_000, maxRequests: 5 },
   );
-  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!rl.allowed) return withSecurityHeaders(rateLimitResponse(rl));
 
   const body = await request.json().catch(() => ({}));
   const projectId = body.project_id as string | undefined;

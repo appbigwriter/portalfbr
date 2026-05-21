@@ -1,4 +1,4 @@
-import { listReports } from '@/lib/leads/store';
+import { listReportsDb } from '@/lib/leads/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ reports: await listReports(context) });
+    return Response.json({ reports: await listReportsDb(context) });
   } catch (error) {
     return jsonError(error);
   }

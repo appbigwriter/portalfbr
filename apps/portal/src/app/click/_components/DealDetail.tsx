@@ -16,6 +16,7 @@ export function DealDetail({
   dispositionLabel,
   onMove,
   onMessage,
+  onTaskSave,
 }: {
   deal: ClickDeal;
   history: ClickDealHistory[];
@@ -25,8 +26,48 @@ export function DealDetail({
   dispositionLabel?: string | undefined;
   onMove: (dealId: string, stage: ClickStage) => Promise<void> | void;
   onMessage: (dealId: string, body: string) => Promise<void> | void;
+  onTaskSave?: (dealId: string, input: {
+    id?: string;
+    title: string;
+    description?: string | null;
+    assigneeId?: string | null;
+    dueAt?: string | null;
+    priority?: ClickTask['priority'];
+    status?: ClickTask['status'];
+  }) => Promise<ClickTask> | void;
 }) {
   const [tab, setTab] = useState<'timeline' | 'messages' | 'tasks' | 'docs'>('timeline');
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskPriority, setTaskPriority] = useState<ClickTask['priority']>('media');
+  const [taskDueAt, setTaskDueAt] = useState('');
+
+  const dealTasks = tasks.filter((task) => task.dealId === deal.id);
+
+  async function submitTask() {
+    const title = taskTitle.trim();
+    if (!title || !onTaskSave) return;
+    await onTaskSave(deal.id, {
+      title,
+      priority: taskPriority,
+      dueAt: taskDueAt ? new Date(`${taskDueAt}T12:00:00.000Z`).toISOString() : null,
+      status: 'open',
+    });
+    setTaskTitle('');
+    setTaskDueAt('');
+    setTaskPriority('media');
+  }
+
+  function toggleTask(task: ClickTask) {
+    void onTaskSave?.(deal.id, {
+      id: task.id,
+      title: task.title,
+      description: task.description ?? null,
+      assigneeId: task.assigneeId ?? null,
+      dueAt: task.dueAt ?? null,
+      priority: task.priority,
+      status: task.status === 'done' ? 'open' : 'done',
+    });
+  }
 
   return (
     <aside className="click-detail" aria-label="Detalhe do deal">
@@ -88,13 +129,44 @@ export function DealDetail({
       )}
       {tab === 'tasks' && (
         <div className="click-task-list">
-          {tasks
-            .filter((task) => task.dealId === deal.id)
-            .map((task) => (
-              <p key={task.id}>
-                <span>{task.status === 'done' ? '[x]' : '[ ]'}</span> {task.title}
-              </p>
-          ))}
+          {dealTasks.map((task) => {
+            const overdue = task.dueAt && task.status !== 'done' && Date.parse(task.dueAt) < Date.now();
+            return (
+              <label className="click-task-item" data-overdue={overdue ? 'true' : 'false'} key={task.id}>
+                <input
+                  checked={task.status === 'done'}
+                  disabled={!onTaskSave}
+                  onChange={() => toggleTask(task)}
+                  type="checkbox"
+                />
+                <span>
+                  <strong>{task.title}</strong>
+                  <small>{task.assigneeId ?? 'Nao atribuida'} · {task.dueAt ? formatDate(task.dueAt) : 'Sem prazo'}</small>
+                </span>
+                <em>{task.priority}</em>
+              </label>
+            );
+          })}
+          {onTaskSave && (
+            <div className="click-task-form">
+              <input
+                aria-label="Nova tarefa"
+                onChange={(event) => setTaskTitle(event.target.value)}
+                placeholder="Nova tarefa"
+                value={taskTitle}
+              />
+              <select aria-label="Prioridade" onChange={(event) => setTaskPriority(event.target.value as ClickTask['priority'])} value={taskPriority}>
+                <option value="baixa">Baixa</option>
+                <option value="media">Media</option>
+                <option value="alta">Alta</option>
+                <option value="urgente">Urgente</option>
+              </select>
+              <input aria-label="Prazo" onChange={(event) => setTaskDueAt(event.target.value)} type="date" value={taskDueAt} />
+              <button disabled={!taskTitle.trim()} onClick={() => void submitTask()} type="button">
+                Adicionar tarefa
+              </button>
+            </div>
+          )}
           <small>Atualizado em {formatDate(deal.updatedAt)}</small>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { getSession } from '@fbr/auth';
-import { listAgents, toggleAgentPause, listAgentLogs } from '@/lib/leads/store';
+import { listAgentsDb, toggleAgentPauseDb, listAgentLogsDb } from '@/lib/leads/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 function isAdminRole(role: string | null | undefined) {
@@ -15,8 +15,8 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url);
     const logs = url.searchParams.get('logs') === 'true';
-    const result: Record<string, unknown> = { agents: await listAgents() };
-    if (logs) result.agent_logs = await listAgentLogs(50);
+    const result: Record<string, unknown> = { agents: await listAgentsDb(context) };
+    if (logs) result.agent_logs = await listAgentLogsDb(context, 50);
     return Response.json(result);
   } catch (error) {
     return jsonError(error);
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { agent_nome } = body;
     if (!agent_nome) return Response.json({ code: 'BAD_REQUEST', message: 'agent_nome is required.' }, { status: 400 });
-    return Response.json({ agent: await toggleAgentPause(agent_nome) });
+    return Response.json({ agent: await toggleAgentPauseDb(context, agent_nome) });
   } catch (error) {
     return jsonError(error);
   }

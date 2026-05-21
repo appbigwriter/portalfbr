@@ -1,12 +1,12 @@
 import { getLeadsPageContext } from '@/lib/leads/context';
-import { getDashboardKpis, listPipelineStages } from '@/lib/leads/store';
+import { getDashboardKpisDb, listSystemPipelineStagesDb } from '@/lib/leads/store-db';
 import { LeadsShell } from './_components/LeadsShell';
 import './leads.css';
 
 export default async function LeadsPage() {
   const context = await getLeadsPageContext();
-  const kpis = await getDashboardKpis(context);
-  const stages = listPipelineStages();
+  const kpis = await getDashboardKpisDb(context);
+  const stages = listSystemPipelineStagesDb();
 
   return <LeadsShell kpis={kpis} stages={stages} />;
 }

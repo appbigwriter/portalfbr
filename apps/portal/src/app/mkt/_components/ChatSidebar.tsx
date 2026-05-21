@@ -16,6 +16,8 @@ const defaultSuggestions = [
   'Resuma a estrategia',
 ];
 
+const CHAT_RESPONSE_TIMEOUT_MS = 10_000;
+
 export function ChatSidebar({ estrategiaId, isOpen, onToggle }: ChatSidebarProps) {
   const [messages, setMessages] = useState<MktChatMessage[]>([]);
   const [contextSuggestions, setContextSuggestions] = useState<string[]>(defaultSuggestions);
@@ -69,11 +71,15 @@ export function ChatSidebar({ estrategiaId, isOpen, onToggle }: ChatSidebarProps
       { id: newAsstId, role: 'assistant', conteudo: '', estrategia_id: estrategiaId, created_at: new Date().toISOString() }
     ]);
 
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), CHAT_RESPONSE_TIMEOUT_MS);
+
     try {
       const res = await fetch(`/api/proxy/mkt/estrategias/${estrategiaId}/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ message: msg }),
+        signal: controller.signal,
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { message?: string } | null;
@@ -111,8 +117,16 @@ export function ChatSidebar({ estrategiaId, isOpen, onToggle }: ChatSidebarProps
           setMessages((prev) => prev.map(m => m.id === newAsstId ? { ...m, conteudo: assistantText } : m));
         }
       }
-    } catch { /* ignore */ }
-    finally { setSending(false); }
+    } catch (error) {
+      const errorMessage = error instanceof Error && error.name === 'AbortError'
+        ? 'Tente novamente'
+        : 'Nao foi possivel processar a mensagem agora.';
+      setMessages((prev) => prev.map(m => m.id === newAsstId ? { ...m, conteudo: errorMessage } : m));
+    }
+    finally {
+      window.clearTimeout(timeout);
+      setSending(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

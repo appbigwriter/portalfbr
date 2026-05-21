@@ -28,7 +28,7 @@ export async function POST(
   if (context instanceof Response) return context;
 
   const rl = await checkPersistentRateLimit(`export:${context.companyId}`, MKT_RATE_LIMITS.export ?? { windowMs: 60_000, maxRequests: 10 });
-  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!rl.allowed) return withSecurityHeaders(rateLimitResponse(rl));
 
   try {
     const { id } = await params;

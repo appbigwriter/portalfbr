@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import * as queueModule from './queue';
 import { buildMktNextAttemptAt, buildQueueStatusFromRows, getMktRetryDelayMs, isMktJobReadyForProcessing, MKT_QUEUE_NAMES } from './queue';
 
 describe('MKT queue contracts', () => {
+  it('does not expose a process-local processor registry as queue runtime', () => {
+    expect(queueModule).not.toHaveProperty('registerProcessor');
+  });
+
   it('exposes the PRD-required queue topology even when no jobs exist', () => {
     const status = buildQueueStatusFromRows([]);
 

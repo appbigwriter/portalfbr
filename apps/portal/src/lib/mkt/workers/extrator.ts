@@ -1,23 +1,24 @@
 import { createSupabaseServerClient } from '../../supabase-admin';
-import { MktRequestContext } from '../store';
+import type { MktRequestContext } from '../store-db';
 import { PDFParse } from 'pdf-parse';
 import { generateObject } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { z } from 'zod';
-import { saveDiagnostico, updateEstrategiaStatus } from '../store';
+import { saveDiagnostico, updateEstrategiaStatus } from '../store-db';
 import { emitExtracao } from '../sse';
 import type { MktProcessingJob, MktSwot, MktPersona } from '../types';
 import { bucketForStoragePath } from '../storage';
 
 // Configuração para silenciar avisos de canvas em ambiente sem suporte a desenho nativo
 if (typeof process !== 'undefined') {
-  (process as any).env.PDFJS_NO_CANVAS = 'true';
+  process.env.PDFJS_NO_CANVAS = 'true';
   
   // Polyfills mínimos para silenciar PDF.js no Node
   if (typeof global !== 'undefined') {
-    (global as any).DOMMatrix = class {};
-    (global as any).Path2D = class {};
-    (global as any).ImageData = class {
+    const nodeGlobal = global as Record<string, unknown>;
+    nodeGlobal.DOMMatrix = class {};
+    nodeGlobal.Path2D = class {};
+    nodeGlobal.ImageData = class {
       constructor(width: number, height: number) { return { width, height, data: new Uint8ClampedArray(width * height * 4) }; }
     };
   }

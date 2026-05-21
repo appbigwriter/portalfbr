@@ -22,7 +22,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await request.json();
     const parsed = SocialJobStatusSchema.parse(body.status);
-    return Response.json({ job: updateJobStatus(context, id, parsed) });
+    return Response.json({ job: await updateJobStatus(context, id, parsed) });
   } catch (error) {
     return jsonError(error);
   }

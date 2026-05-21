@@ -6,7 +6,7 @@ export async function POST(request: Request) {
     const body = await request.text();
     const signature = request.headers.get('x-webhook-signature');
     const payload = parseAndValidateBrandKitWebhook(body, signature);
-    return Response.json(invalidateBrandKitCache(payload));
+    return Response.json(await invalidateBrandKitCache(payload));
   } catch (error) {
     return jsonError(error);
   }

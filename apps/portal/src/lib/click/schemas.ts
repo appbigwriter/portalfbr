@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { clickPriorities, clickSources, clickStages } from './types';
+import { clickPriorities, clickSources, clickStages, clickTaskPriorities, clickTaskStatuses } from './types';
 
 export const scoreSchema = z.number().int().min(0).max(100);
 export const clickStageSchema = z.enum(clickStages);
@@ -70,8 +70,33 @@ export const messageSchema = z.object({
 });
 
 export const taskSchema = z.object({
+  id: z.string().optional(),
   title: z.string().min(1),
-  status: z.enum(['open', 'done']).default('open'),
+  description: z.string().max(1000).optional().nullable(),
+  assigneeId: z.string().optional().nullable(),
+  dueAt: z.string().optional().nullable(),
+  priority: z.enum(clickTaskPriorities).default('media'),
+  status: z.enum(clickTaskStatuses).default('open'),
+});
+
+export const dealDispositionSchema = z.object({
+  status: z.enum(['archived', 'discarded']),
+  reason: z.string().trim().min(1, 'Motivo obrigatorio para arquivar ou descartar deal.').max(500),
+});
+
+export const clickDocumentMimeTypes = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+] as const;
+
+export const clickDocumentUploadSchema = z.object({
+  name: z.string().trim().min(1, 'Informe o nome do documento.'),
+  mimeType: z.enum(clickDocumentMimeTypes),
+  size: z.number().int().positive().max(10 * 1024 * 1024, 'Tamanho maximo: 10MB'),
+  data: z.unknown().optional(),
 });
 
 export const stageUpdateSchema = z.object({

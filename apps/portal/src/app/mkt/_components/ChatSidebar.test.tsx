@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatSidebar } from './ChatSidebar';
 
 const estrategiaId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -19,6 +19,7 @@ function sseResponse(text: string) {
 
 describe('MKT ChatSidebar', () => {
   beforeEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === 'POST') {
@@ -32,6 +33,10 @@ describe('MKT ChatSidebar', () => {
       });
     }));
     HTMLElement.prototype.scrollTo = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('opens from the PRD keyboard shortcut', async () => {
@@ -58,7 +63,44 @@ describe('MKT ChatSidebar', () => {
     });
     expect(fetch).toHaveBeenCalledWith(
       `/api/proxy/mkt/estrategias/${estrategiaId}/chat`,
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it('aborts a stalled assistant response after the PRD 10s timeout', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init.signal as AbortSignal | undefined;
+          signal?.addEventListener('abort', () => {
+            const error = new Error('Aborted');
+            error.name = 'AbortError';
+            reject(error);
+          });
+        });
+      }
+
+      return Response.json({
+        messages: [],
+        suggestions: ['Simule cenario com orcamento reduzido'],
+        inconsistencyFlags: [],
+      });
+    }));
+
+    render(<ChatSidebar estrategiaId={estrategiaId} isOpen onToggle={vi.fn()} />);
+
+    const suggestion = await screen.findByRole('button', { name: 'Simule cenario com orcamento reduzido' });
+    vi.useFakeTimers();
+    fireEvent.click(suggestion);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(screen.getByText('Tente novamente')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/proxy/mkt/estrategias/${estrategiaId}/chat`,
+      expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
     );
   });
 });

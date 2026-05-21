@@ -45,6 +45,31 @@ vi.mock('./store-db', () => ({
     state.createdLeads.push(lead);
     return lead;
   }),
+  scoreLeadAgainstActiveIcpsDb: vi.fn(async (_context, leadId) => {
+    const lead = state.createdLeads.find((item) => item.id === leadId);
+    if (!lead) throw new Error('Lead not found for scoring');
+    return {
+      ...lead,
+      score: 78,
+      icp_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa1111',
+      score_detalhado: {
+        aderencia_setor: 15,
+        porte_empresa: 10,
+        cargo_contato: 8,
+        regiao: 8,
+        tamanho_empresa: 7,
+        qualidade_email: 0,
+        presenca_digital: 8,
+        atividade_recente: 0,
+        engajamento_cadencia: 0,
+        enriquecimento_completo: 5,
+        fit_icp_keywords: 3,
+        score_site: 5,
+        bonus_total: 9,
+        penalidade_total: 0,
+      },
+    } as Lead;
+  }),
   findLeadByHashDb: vi.fn(async () => state.existingLead),
   createSourceRecordDb: vi.fn(async (context, sourceRunId, input) => {
     const record = {
@@ -63,7 +88,7 @@ vi.mock('./store-db', () => ({
 }));
 
 import { captureLeadsFromSourceDb } from './source-capture';
-import { createLeadDb, createSourceRecordDb, updateSourceRunDb } from './store-db';
+import { createLeadDb, createSourceRecordDb, scoreLeadAgainstActiveIcpsDb, updateSourceRunDb } from './store-db';
 
 describe('Leads persistent source capture', () => {
   beforeEach(() => {
@@ -97,6 +122,16 @@ describe('Leads persistent source capture', () => {
     });
 
     expect(result.run).toMatchObject({ status: 'done', total_records: 1, leads_created: 1 });
+    expect(scoreLeadAgainstActiveIcpsDb).toHaveBeenCalledWith(state.context, 'lead-1');
+    expect(result.leads[0]).toMatchObject({
+      id: 'lead-1',
+      score: 78,
+      icp_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa1111',
+      score_detalhado: expect.objectContaining({
+        aderencia_setor: 15,
+        bonus_total: 9,
+      }),
+    });
     expect(createLeadDb).toHaveBeenCalledWith(
       state.context,
       expect.objectContaining({
@@ -138,6 +173,7 @@ describe('Leads persistent source capture', () => {
     });
 
     expect(createLeadDb).not.toHaveBeenCalled();
+    expect(scoreLeadAgainstActiveIcpsDb).not.toHaveBeenCalled();
     expect(result).toMatchObject({ leads_created: 0, duplicates: 1 });
     expect(result.records[0]).toMatchObject({
       duplicate_status: 'duplicate',
@@ -169,12 +205,27 @@ describe('Leads persistent source capture', () => {
       fonte: 'site',
       records: [{ tecnologias: ['Unknown'] }],
     });
+    const firstFailedKey = state.createdRecords[0]?.source_key;
+
+    await captureLeadsFromSourceDb(state.context, {
+      fonte: 'site',
+      records: [{ tecnologias: ['Unknown'] }],
+    });
 
     expect(result.run).toMatchObject({ status: 'failed', failed_records: 1 });
+    expect(result.records).toEqual([
+      expect.objectContaining({
+        source_key: firstFailedKey,
+        error: 'Captured record must include a stable source key or company name.',
+      }),
+    ]);
+    expect(firstFailedKey).toMatch(/^site:invalid:[0-9a-f]{8}$/);
+    expect(state.createdRecords[1]?.source_key).toBe(firstFailedKey);
     expect(createSourceRecordDb).toHaveBeenCalledWith(
       state.context,
       state.run.id,
       expect.objectContaining({
+        source_key: firstFailedKey,
         error: 'Captured record must include a stable source key or company name.',
       }),
     );

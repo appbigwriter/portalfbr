@@ -851,6 +851,76 @@
   color: #fcd34d;
 }
 
+.click-task-list {
+  display: grid;
+  gap: 10px;
+}
+
+.click-task-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(142, 164, 199, 0.18);
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(7, 11, 20, 0.58);
+}
+
+.click-task-item[data-overdue="true"] {
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.click-task-item span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.click-task-item strong,
+.click-task-item small {
+  overflow-wrap: anywhere;
+}
+
+.click-task-item small {
+  color: var(--click-slate);
+}
+
+.click-task-item em {
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: rgba(124, 58, 237, 0.18);
+  color: var(--agent);
+  font-style: normal;
+  font-size: 0.75rem;
+}
+
+.click-task-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 140px auto;
+  gap: 8px;
+}
+
+.click-task-form input,
+.click-task-form select {
+  min-width: 0;
+  border: 1px solid rgba(142, 164, 199, 0.22);
+  border-radius: 8px;
+  padding: 9px 10px;
+  background: rgba(7, 11, 20, 0.8);
+  color: white;
+}
+
+.click-task-form button {
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--agent);
+  color: white;
+  cursor: pointer;
+  font-weight: 800;
+}
+
 .click-audit-type--agent_triggered {
   background: rgba(124, 58, 237, 0.16);
   color: #c4b5fd;

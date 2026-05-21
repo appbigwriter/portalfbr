@@ -1,10 +1,38 @@
 import { ZodError } from 'zod';
-import { MktValidationError } from '@/lib/mkt/store-db';
-import { withSecurityHeaders } from '@/lib/mkt/security';
+import { MktValidationError, type MktRequestContext } from '@/lib/mkt/store-db';
+import {
+  checkPersistentRateLimit,
+  MKT_RATE_LIMITS,
+  rateLimitHeaders,
+  rateLimitResponse,
+  withSecurityHeaders,
+  type MktRateLimitResult,
+} from '@/lib/mkt/security';
 import { getMktRequestContext } from '@/lib/mkt/context';
 
 export async function contextOrResponse(request: Request) {
   return getMktRequestContext(request);
+}
+
+export async function checkObservabilityRateLimit(
+  context: MktRequestContext,
+  scope: string,
+): Promise<MktRateLimitResult | Response> {
+  const result = await checkPersistentRateLimit(
+    `observability:${context.userId}:${context.companyId}:${scope}`,
+    MKT_RATE_LIMITS.observability ?? { windowMs: 60_000, maxRequests: 60 },
+  );
+
+  if (!result.allowed) return withSecurityHeaders(rateLimitResponse(result));
+  return result;
+}
+
+export function jsonWithRateLimit(body: unknown, result: MktRateLimitResult, init?: ResponseInit): Response {
+  const response = Response.json(body, init);
+  for (const [key, value] of Object.entries(rateLimitHeaders(result))) {
+    response.headers.set(key, value);
+  }
+  return withSecurityHeaders(response);
 }
 
 export function jsonError(error: unknown) {

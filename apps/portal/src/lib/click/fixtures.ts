@@ -103,17 +103,17 @@ export const clickMessages: ClickMessage[] = [
 ];
 
 export const clickTasks: ClickTask[] = [
-  { id: 'task-1', workspaceId: 'empresa-1', dealId: 'deal-1', title: 'Enviar diagnostico comercial', status: 'open', assigneeId: 'operator-1', dueAt: t(-86400000) },
-  { id: 'task-2', workspaceId: 'empresa-1', dealId: 'deal-1', title: 'Validar decisor no cliente', status: 'done', assigneeId: 'agent-sdr' },
-  { id: 'task-3', workspaceId: 'empresa-1', dealId: 'deal-2', title: 'Revisar proposta antes do envio', status: 'done', assigneeId: 'operator-1' },
-  { id: 'task-4', workspaceId: 'empresa-1', dealId: 'deal-3', title: 'Preparar questionario discovery', status: 'open', assigneeId: 'operator-2', dueAt: t(-43200000) },
-  { id: 'task-5', workspaceId: 'empresa-1', dealId: 'deal-4', title: 'Negociar termos contratuais', status: 'open', assigneeId: 'operator-1' },
-  { id: 'task-6', workspaceId: 'empresa-1', dealId: 'deal-5', title: 'Agendar primeiro contato', status: 'open', assigneeId: 'operator-2', dueAt: t(-172800000) },
-  { id: 'task-7', workspaceId: 'empresa-1', dealId: 'deal-6', title: 'Enviar contrato para assinatura', status: 'open', assigneeId: 'operator-1' },
-  { id: 'task-8', workspaceId: 'empresa-1', dealId: 'deal-7', title: 'Levantar requisitos de migracao', status: 'open', assigneeId: 'operator-2', dueAt: t(-86400000 * 2) },
-  { id: 'task-9', workspaceId: 'empresa-1', dealId: 'deal-8', title: 'Seguir proposta revisada', status: 'done', assigneeId: 'operator-1' },
-  { id: 'task-10', workspaceId: 'empresa-1', dealId: 'deal-10', title: 'Preparar demo do produto', status: 'open', assigneeId: 'operator-1', dueAt: t(-3600000 * 6) },
-  { id: 'task-11', workspaceId: 'empresa-1', dealId: 'deal-12', title: 'Confirmar dados de cobranca', status: 'open', assigneeId: 'operator-1' },
+  { id: 'task-1', workspaceId: 'empresa-1', dealId: 'deal-1', title: 'Enviar diagnostico comercial', priority: 'alta', status: 'open', assigneeId: 'operator-1', dueAt: t(-86400000), createdAt: t(-172800000) },
+  { id: 'task-2', workspaceId: 'empresa-1', dealId: 'deal-1', title: 'Validar decisor no cliente', priority: 'media', status: 'done', assigneeId: 'agent-sdr', createdAt: t(-160000000) },
+  { id: 'task-3', workspaceId: 'empresa-1', dealId: 'deal-2', title: 'Revisar proposta antes do envio', priority: 'media', status: 'done', assigneeId: 'operator-1', createdAt: t(-150000000) },
+  { id: 'task-4', workspaceId: 'empresa-1', dealId: 'deal-3', title: 'Preparar questionario discovery', priority: 'alta', status: 'open', assigneeId: 'operator-2', dueAt: t(-43200000), createdAt: t(-140000000) },
+  { id: 'task-5', workspaceId: 'empresa-1', dealId: 'deal-4', title: 'Negociar termos contratuais', priority: 'urgente', status: 'open', assigneeId: 'operator-1', createdAt: t(-130000000) },
+  { id: 'task-6', workspaceId: 'empresa-1', dealId: 'deal-5', title: 'Agendar primeiro contato', priority: 'media', status: 'open', assigneeId: 'operator-2', dueAt: t(-172800000), createdAt: t(-120000000) },
+  { id: 'task-7', workspaceId: 'empresa-1', dealId: 'deal-6', title: 'Enviar contrato para assinatura', priority: 'alta', status: 'open', assigneeId: 'operator-1', createdAt: t(-110000000) },
+  { id: 'task-8', workspaceId: 'empresa-1', dealId: 'deal-7', title: 'Levantar requisitos de migracao', priority: 'media', status: 'open', assigneeId: 'operator-2', dueAt: t(-86400000 * 2), createdAt: t(-100000000) },
+  { id: 'task-9', workspaceId: 'empresa-1', dealId: 'deal-8', title: 'Seguir proposta revisada', priority: 'baixa', status: 'done', assigneeId: 'operator-1', createdAt: t(-90000000) },
+  { id: 'task-10', workspaceId: 'empresa-1', dealId: 'deal-10', title: 'Preparar demo do produto', priority: 'alta', status: 'open', assigneeId: 'operator-1', dueAt: t(-3600000 * 6), createdAt: t(-80000000) },
+  { id: 'task-11', workspaceId: 'empresa-1', dealId: 'deal-12', title: 'Confirmar dados de cobranca', priority: 'media', status: 'open', assigneeId: 'operator-1', createdAt: t(-70000000) },
 ];
 
 export const clickAgents: ClickAgent[] = [

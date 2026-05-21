@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clickAgents, clickDeals, clickHistory, clickMessages, clickTasks } from '@/lib/click/fixtures';
 import { AgentDashboard } from './AgentDashboard';
 import { CreateDealModal } from './CreateDealModal';
@@ -8,6 +8,10 @@ import { DealDetail } from './DealDetail';
 import { MessagesPanel } from './MessagesPanel';
 import { PipelineBoard } from './PipelineBoard';
 import { Timeline } from './Timeline';
+
+afterEach(() => {
+  cleanup();
+});
 
 describe('Click components', () => {
   it('renders pipeline stage columns and emits stage move intent', () => {
@@ -21,11 +25,12 @@ describe('Click components', () => {
 
   it('renders deal card essentials and click navigation intent', () => {
     const onOpen = vi.fn();
-    render(<DealCard deal={clickDeals[0]!} onOpen={onOpen} />);
+    const { container } = render(<DealCard deal={clickDeals[0]!} onOpen={onOpen} />);
+    const card = within(container);
 
-    fireEvent.click(screen.getByRole('button', { name: /Acme Vendas/i }));
-    expect(screen.getByText('FBR-Leads')).toBeInTheDocument();
-    expect(screen.getByLabelText('Score 86')).toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: /Acme Vendas/i }));
+    expect(card.getByText('FBR-Leads')).toBeInTheDocument();
+    expect(card.getByLabelText('Score 86')).toBeInTheDocument();
     expect(onOpen).toHaveBeenCalledWith(clickDeals[0]!);
   });
 
@@ -43,6 +48,7 @@ describe('Click components', () => {
   });
 
   it('renders deal detail tabs for timeline, messages, and tasks', () => {
+    const onTaskSave = vi.fn();
     render(
       <DealDetail
         deal={clickDeals[0]!}
@@ -52,14 +58,23 @@ describe('Click components', () => {
         messages={clickMessages}
         onMessage={vi.fn()}
         onMove={vi.fn()}
+        onTaskSave={onTaskSave}
         tasks={clickTasks}
       />,
     );
+    const detail = within(screen.getByLabelText('Detalhe do deal'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
     expect(screen.getByLabelText('Mensagens do deal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
-    expect(screen.getByText(/Enviar diagnostico/)).toBeInTheDocument();
+    expect(detail.getByText(/Enviar diagnostico/)).toBeInTheDocument();
+    expect(detail.getAllByText('alta').length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(detail.getAllByRole('checkbox')[0]!);
+    expect(onTaskSave).toHaveBeenCalledWith('deal-1', expect.objectContaining({ id: 'task-1', status: 'done' }));
+    fireEvent.change(detail.getByLabelText('Nova tarefa'), { target: { value: 'Confirmar follow-up' } });
+    fireEvent.change(detail.getByLabelText('Prioridade'), { target: { value: 'urgente' } });
+    fireEvent.click(detail.getByRole('button', { name: 'Adicionar tarefa' }));
+    expect(onTaskSave).toHaveBeenCalledWith('deal-1', expect.objectContaining({ title: 'Confirmar follow-up', priority: 'urgente' }));
     fireEvent.click(screen.getByRole('button', { name: 'Docs' }));
     expect(screen.getByLabelText('Documentos do deal')).toBeInTheDocument();
   });
@@ -86,18 +101,20 @@ describe('Click components', () => {
 
   it('renders six agent slots and keeps kill switch admin-only', () => {
     render(<AgentDashboard agents={clickAgents} companyId="empresa-1" isAdmin={false} />);
+    const dashboard = within(screen.getByLabelText('Dashboard de agentes Click'));
 
-    expect(screen.getAllByRole('article')).toHaveLength(9);
-    expect(screen.getByText('sdr')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Kill switch|Retomar/ }).every((button) => button.hasAttribute('disabled'))).toBe(true);
-    expect(within(screen.getByLabelText('Dashboard de agentes Click')).getByText('Agentes Click')).toBeInTheDocument();
+    expect(dashboard.getAllByRole('article')).toHaveLength(9);
+    expect(dashboard.getByText('sdr')).toBeInTheDocument();
+    expect(dashboard.getAllByRole('button', { name: /Kill switch|Retomar/ }).every((button) => button.hasAttribute('disabled'))).toBe(true);
+    expect(dashboard.getByText('Agentes Click')).toBeInTheDocument();
   });
 
   it('wires agent kill switch controls for admins', () => {
     const onAgentPausedChange = vi.fn();
     render(<AgentDashboard agents={clickAgents} companyId="empresa-1" isAdmin onAgentPausedChange={onAgentPausedChange} />);
+    const dashboard = within(screen.getByLabelText('Dashboard de agentes Click'));
 
-    const button = screen.getAllByRole('button', { name: 'Kill switch' })[0]!;
+    const button = dashboard.getAllByRole('button', { name: 'Kill switch' })[0]!;
     fireEvent.click(button);
 
     expect(onAgentPausedChange).toHaveBeenCalledWith(expect.objectContaining({ slot: 'sdr' }), true);

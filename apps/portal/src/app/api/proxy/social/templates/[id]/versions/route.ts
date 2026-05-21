@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   try {
     const { id } = await params;
-    return Response.json({ versions: listTemplateVersions(context, id) });
+    return Response.json({ versions: await listTemplateVersions(context, id) });
   } catch (error) {
     return jsonError(error);
   }

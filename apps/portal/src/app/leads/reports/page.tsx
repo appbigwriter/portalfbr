@@ -1,11 +1,11 @@
 import { getLeadsPageContext } from '@/lib/leads/context';
-import { listReports } from '@/lib/leads/store';
+import { listReportsDb } from '@/lib/leads/store-db';
 import { LeadsReports } from '../_components/LeadsReports';
 import '../leads.css';
 
 export default async function LeadsReportsPage() {
   const context = await getLeadsPageContext();
-  const reports = await listReports(context);
+  const reports = await listReportsDb(context);
 
   return <LeadsReports reports={reports} />;
 }

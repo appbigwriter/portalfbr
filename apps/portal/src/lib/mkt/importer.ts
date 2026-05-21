@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from '../supabase-admin';
-import { MktRequestContext, createEstrategia, saveDiagnostico } from './store';
+import { createEstrategia, saveDiagnostico, type MktRequestContext } from './store-db';
 import type { MktDiagnostico } from './types';
 
 export interface ProjectMarketingData {

@@ -73,14 +73,6 @@ export function isMktJobReadyForProcessing(job: Pick<MktProcessingJob, 'next_att
   return Number.isNaN(nextAttempt) || nextAttempt <= now;
 }
 
-type JobProcessor = (job: MktQueueJob) => Promise<void>;
-
-const processors = new Map<MktQueueName, JobProcessor>();
-
-export function registerProcessor(queueName: MktQueueName, processor: JobProcessor) {
-  processors.set(queueName, processor);
-}
-
 export async function enqueueJob(
   category: MktJobCategory,
   estrategiaId: string,

@@ -1,7 +1,7 @@
 import { generateObject } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { z } from 'zod';
-import { getDiagnosticoByEstrategia, saveVersao, updateEstrategiaStatus, MktRequestContext } from '../store';
+import { getDiagnosticoByEstrategia, saveVersao, updateEstrategiaStatus, type MktRequestContext } from '../store-db';
 import { emitGeracao } from '../sse';
 import type { MktCanal, MktCampanha, MktKpi, MktPersona, MktProcessingJob } from '../types';
 

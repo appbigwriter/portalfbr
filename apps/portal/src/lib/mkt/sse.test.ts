@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chooseLatestSseEvent, createSseStream, deriveSseEventFromJobs, publishSse, resetSseForTests } from './sse';
+import { createSseStream, deriveSseEventFromJobs, publishSse, resetSseForTests } from './sse';
 import type { MktProcessingJob, MktSseEvent } from './types';
 
 const baseJob: MktProcessingJob = {
@@ -129,7 +129,7 @@ describe('MKT SSE fallbacks', () => {
     expect(decoder.decode(value)).toBe('retry: 5000\n\n');
   });
 
-  it('uses the newest event between persisted job state and live memory state', async () => {
+  it('uses persisted bootstrap state instead of replaying stale process-local live events', async () => {
     const persisted: MktSseEvent = {
       stage: 'pronto',
       progress: 100,
@@ -147,15 +147,6 @@ describe('MKT SSE fallbacks', () => {
       error: null,
     });
 
-    expect(chooseLatestSseEvent(persisted, {
-      stage: 'geracao',
-      progress: 65,
-      message: 'Older in-memory state.',
-      agent: 'redator_bot',
-      timestamp: '2026-05-13T10:05:00.000Z',
-      error: null,
-    })).toBe(persisted);
-
     const reader = createSseStream('estrategia-stale', persisted).getReader();
     const decoder = new TextDecoder();
     const { value } = await reader.read();
@@ -163,6 +154,31 @@ describe('MKT SSE fallbacks', () => {
 
     expect(output).toContain('"stage":"pronto"');
     expect(output).toContain('"progress":100');
+  });
+
+  it('keeps live SSE fanout transient for already-open streams', async () => {
+    vi.useFakeTimers();
+    const reader = createSseStream('estrategia-live', null, { heartbeatIntervalMs: 60_000 }).getReader();
+    const decoder = new TextDecoder();
+
+    const first = await reader.read();
+    expect(decoder.decode(first.value)).toBe('retry: 5000\n\n');
+
+    const next = reader.read();
+    publishSse('estrategia-live', {
+      stage: 'geracao',
+      progress: 65,
+      message: 'Live transient update.',
+      agent: 'redator_bot',
+      timestamp: '2026-05-13T10:05:00.000Z',
+      error: null,
+    });
+    const live = await next;
+    await reader.cancel();
+
+    const output = decoder.decode(live.value);
+    expect(output).toContain('"progress":65');
+    expect(output).toContain('Live transient update');
   });
 
   it('polls persisted job state after bootstrap so SSE does not depend only on memory events', async () => {

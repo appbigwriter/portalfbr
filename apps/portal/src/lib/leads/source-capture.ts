@@ -7,6 +7,7 @@ import {
   createLeadDb,
   findLeadByHashDb,
   getSourceRunDb,
+  scoreLeadAgainstActiveIcpsDb,
 } from './store-db';
 
 function normalizeStableKey(value: string) {
@@ -16,6 +17,31 @@ function normalizeStableKey(value: string) {
     .toLowerCase()
     .replace(/[^a-z0-9@.:/-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableSerialize(item)}`)
+      .join(',')}}`;
+  }
+
+  return JSON.stringify(value);
+}
+
+function stablePayloadHash(value: unknown): string {
+  let hash = 0x811c9dc5;
+  for (const char of stableSerialize(value)) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  }
+
+  return hash.toString(16).padStart(8, '0');
+}
+
+function failedRecordSourceKey(fonte: LeadCaptureFonte, raw: Record<string, unknown>) {
+  return `${fonte}:invalid:${stablePayloadHash(raw)}`;
 }
 
 function leadHashFor(fonte: LeadCaptureFonte, raw: Record<string, unknown>, sourceKey: string) {
@@ -189,8 +215,10 @@ export async function captureLeadsFromSourceDb(
         };
 
         const createdLead = await createLeadDb(context, leadData);
-        normalizedLeadId = createdLead.id;
-        createdLeads.push(createdLead);
+        const createdLeadId = requirePersistedId(createdLead, 'Lead');
+        const scoredLead = await scoreLeadAgainstActiveIcpsDb(context, createdLeadId);
+        normalizedLeadId = scoredLead.id ?? createdLeadId;
+        createdLeads.push(scoredLead);
         leadsCreated++;
       } else {
         normalizedLeadId = existingLead.id;
@@ -210,13 +238,14 @@ export async function captureLeadsFromSourceDb(
       createdRecords.push(record);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-      await createSourceRecordDb(context, runId, {
+      const record = await createSourceRecordDb(context, runId, {
         fonte,
-        source_key: `error-${Date.now()}`,
+        source_key: failedRecordSourceKey(fonte, raw),
         raw_payload: raw,
         duplicate_status: 'new',
         error: errorMessage,
       });
+      createdRecords.push(record);
       failed++;
     }
   }

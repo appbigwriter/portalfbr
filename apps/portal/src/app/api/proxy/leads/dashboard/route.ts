@@ -1,4 +1,4 @@
-import { getDashboardKpis } from '@/lib/leads/store';
+import { getDashboardKpisDb } from '@/lib/leads/store-db';
 import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ kpis: await getDashboardKpis(context) });
+    return Response.json({ kpis: await getDashboardKpisDb(context) });
   } catch (error) {
     return jsonError(error);
   }

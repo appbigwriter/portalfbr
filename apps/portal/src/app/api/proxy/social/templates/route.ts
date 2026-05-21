@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ templates: listTemplates(context, parseSocialTemplatesQuery(request.url)) });
+    return Response.json({ templates: await listTemplates(context, parseSocialTemplatesQuery(request.url)) });
   } catch (error) {
     return jsonError(error);
   }
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    return Response.json({ template: createTemplate(context, await request.json()) }, { status: 201 });
+    return Response.json({ template: await createTemplate(context, await request.json()) }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

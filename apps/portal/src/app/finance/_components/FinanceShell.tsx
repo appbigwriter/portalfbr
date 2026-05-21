@@ -76,19 +76,20 @@ export function FinanceShell() {
             </article>
           ))}
         </div>
-        <div style={{ marginTop: 24 }}>
-          <AgentPicker
-            companyId="test-company-id"
-            agents={arvaFinanceAgents}
-            linkedAgents={linkedAgents}
-            moduleTags={financeAgentTags}
-            onSelect={({ agent }) => {
-              if (!linkedAgents.some((a) => a.id === agent.id)) {
-                setLinkedAgents([...linkedAgents, agent]);
-              }
-            }}
-          />
-        </div>
+      </section>
+
+      <section aria-label="Seletor de agentes Finance" className="finance-section">
+        <AgentPicker
+          companyId="test-company-id"
+          agents={visibleArvaAgents}
+          linkedAgents={linkedAgents}
+          moduleTags={financeAgentTags}
+          onSelect={({ agent }) => {
+            if (!linkedAgents.some((a) => a.id === agent.id)) {
+              setLinkedAgents([...linkedAgents, agent]);
+            }
+          }}
+        />
       </section>
 
       <section aria-label="Integracoes Finance" className="finance-section">

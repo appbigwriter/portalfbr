@@ -191,12 +191,14 @@ export async function saveDiagnostico(diagnostico: Omit<MktDiagnostico, 'id' | '
   if (existing) {
     const { data, error } = await supabase.from('mkt_diagnosticos').update(diagnostico).eq('id', existing.id).select().single();
     if (error) throw new Error(error.message);
+    await invalidateMktChatContextCache(diagnostico.estrategia_id);
     return data as MktDiagnostico;
   }
   
   const full = { ...diagnostico, id: crypto.randomUUID(), created_at: now() };
   const { data, error } = await supabase.from('mkt_diagnosticos').insert(full).select().single();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(diagnostico.estrategia_id);
   return data as MktDiagnostico;
 }
 
@@ -231,6 +233,7 @@ export async function saveVersao(versao: Omit<MktEstrategiaVersao, 'id' | 'creat
   if (error) throw new Error(error.message);
   
   await supabase.from('mkt_estrategias').update({ versao: versao.versao, status: 'ativa', updated_at: now() }).eq('id', versao.estrategia_id);
+  await invalidateMktChatContextCache(versao.estrategia_id);
   
   return data as MktEstrategiaVersao;
 }
@@ -256,6 +259,7 @@ export async function saveCopyVariants(variants: Omit<MktCopyVariant, 'id' | 'cr
   const inserts = variants.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_copywriting_variants').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(variants[0]!.estrategia_id);
   return data as MktCopyVariant[];
 }
 
@@ -272,6 +276,7 @@ export async function saveLeadMagnets(magnets: Omit<MktLeadMagnet, 'id' | 'creat
   const inserts = magnets.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_lead_magnets').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(magnets[0]!.estrategia_id);
   return data as MktLeadMagnet[];
 }
 
@@ -288,6 +293,7 @@ export async function saveCalendarItems(items: Omit<MktCalendarItem, 'id' | 'cre
   const inserts = items.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_calendar_items').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(items[0]!.estrategia_id);
   return data as MktCalendarItem[];
 }
 
@@ -304,6 +310,7 @@ export async function saveRoadmapTasks(tasks: Omit<MktRoadmapTask, 'id' | 'creat
   const inserts = tasks.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_roadmap_tasks').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(tasks[0]!.estrategia_id);
   return data as MktRoadmapTask[];
 }
 
@@ -382,6 +389,16 @@ export async function saveMktChatContextCache(
 
   if (error) throw new Error(error.message);
   return data as MktChatContextCacheRecord;
+}
+
+export async function invalidateMktChatContextCache(estrategiaId: string): Promise<void> {
+  const supabase = createSupabaseServerClient();
+  const { error } = await supabase
+    .from('mkt_chat_context_cache')
+    .delete()
+    .eq('estrategia_id', estrategiaId);
+
+  if (error) throw new Error(error.message);
 }
 
 export async function saveExport(exp: Omit<MktExport, 'id' | 'created_at'>): Promise<MktExport> {

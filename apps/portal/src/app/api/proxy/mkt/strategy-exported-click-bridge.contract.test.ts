@@ -1,36 +1,103 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitStrategyExportedEvent, type StrategyExportedEvent } from '@/lib/mkt/export';
 
-const clickStoreMock = vi.hoisted(() => ({
-  audit: [] as Array<{
-    dealId: string;
-    type: string;
-    metadata: Record<string, unknown>;
-  }>,
+type FakeRow = Record<string, unknown>;
+
+const fakeDb = vi.hoisted(() => ({
+  deals: [] as FakeRow[],
+  deal_events: [] as FakeRow[],
 }));
 
-vi.mock('@/lib/click/store', () => ({
-  contextFromHeaders: (headers: Headers, fallbackModuleSource = 'click') => ({
-    moduleSource: headers.get('x-module-source') ?? fallbackModuleSource,
-    role: (headers.get('x-user-role') ?? 'operator') === 'admin' ? 'admin' : 'operator',
-    userId: headers.get('x-user-id') ?? 'test-user',
-    workspaceId: headers.get('x-workspace-id') ?? headers.get('x-company-id') ?? 'test-company',
-  }),
-  listAudit: async (_context: unknown, dealId?: string | null) =>
-    clickStoreMock.audit.filter((event) => !dealId || event.dealId === dealId),
-  recordStrategyExportedEvent: async (context: { moduleSource: string }, input: StrategyExportedEvent) => {
-    clickStoreMock.audit.push({
-      dealId: input.data.estrategia_id,
-      type: 'cross_module_event',
-      metadata: {
-        event: input.event,
-        moduleSource: context.moduleSource,
-        exportadoPor: input.data.exportado_por,
-        canaisSugeridos: input.data.canais_sugeridos,
-      },
+class FakeQuery {
+  private filters: Array<(row: FakeRow) => boolean> = [];
+  private containsFilters: Array<(row: FakeRow) => boolean> = [];
+  private inserted: FakeRow[] | null = null;
+  private sort: { field: string; ascending: boolean } | null = null;
+
+  constructor(private table: keyof typeof fakeDb) {}
+
+  select() {
+    return this;
+  }
+
+  eq(field: string, value: unknown) {
+    this.filters.push((row) => row[field] === value);
+    return this;
+  }
+
+  in(field: string, values: unknown[]) {
+    this.filters.push((row) => values.includes(row[field]));
+    return this;
+  }
+
+  contains(field: string, value: Record<string, unknown>) {
+    const fieldValue = (row: FakeRow) => row[field] as Record<string, unknown> | undefined;
+    this.containsFilters.push((row) =>
+      Object.entries(value).every(([key, expected]) => fieldValue(row)?.[key] === expected),
+    );
+    return this;
+  }
+
+  order(field: string, options: { ascending?: boolean } = {}) {
+    this.sort = { field, ascending: options.ascending ?? true };
+    return this;
+  }
+
+  insert(input: FakeRow | FakeRow[]) {
+    const rows = (Array.isArray(input) ? input : [input]).map((row) => ({
+      id: row.id ?? crypto.randomUUID(),
+      created_at: row.created_at ?? new Date().toISOString(),
+      ...row,
+    }));
+    fakeDb[this.table].push(...rows);
+    this.inserted = rows;
+    return this;
+  }
+
+  async maybeSingle() {
+    const rows = this.rows();
+    return { data: rows[0] ?? null, error: null };
+  }
+
+  async single() {
+    const rows = this.inserted ?? this.rows();
+    return { data: rows[0] ?? null, error: rows[0] ? null : { message: 'Not found' } };
+  }
+
+  then<TResult1 = unknown, TResult2 = never>(
+    onfulfilled?: ((value: { data: FakeRow[] | null; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ) {
+    return Promise.resolve({ data: this.inserted ?? this.rows(), error: null }).then(onfulfilled, onrejected);
+  }
+
+  private rows() {
+    const rows = fakeDb[this.table]
+      .filter((row) => this.filters.every((filter) => filter(row)))
+      .filter((row) => this.containsFilters.every((filter) => filter(row)));
+
+    if (!this.sort) return rows;
+
+    return [...rows].sort((a, b) => {
+      const left = String(a[this.sort!.field] ?? '');
+      const right = String(b[this.sort!.field] ?? '');
+      return this.sort!.ascending ? left.localeCompare(right) : right.localeCompare(left);
     });
-    return input;
-  },
+  }
+}
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: {
+      admin: {
+        listUsers: async () => ({
+          data: { users: [{ id: userId }] },
+          error: null,
+        }),
+      },
+    },
+    from: (table: keyof typeof fakeDb) => new FakeQuery(table),
+  }),
 }));
 
 const estrategiaId = '66666666-6666-4666-8666-666666666666';
@@ -40,16 +107,21 @@ const endpoint = 'http://localhost/api/proxy/click/events';
 
 describe('MKT strategy.exported to Click contract', () => {
   beforeEach(() => {
-    clickStoreMock.audit = [];
+    fakeDb.deals = [];
+    fakeDb.deal_events = [];
     process.env.MKT_CLICK_BRIDGE_URL = endpoint;
+    process.env.SUPABASE_URL = 'http://supabase.test';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
   });
 
   afterEach(() => {
     delete process.env.MKT_CLICK_BRIDGE_URL;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     vi.restoreAllMocks();
   });
 
-  it('round-trips the configured bridge through Click events and audit without returning skipped', async () => {
+  it('round-trips the configured bridge through real Click route/store/audit without skipped or duplicate events', async () => {
     const event: StrategyExportedEvent = {
       event: 'strategy.exported',
       data: {
@@ -71,9 +143,12 @@ describe('MKT strategy.exported to Click contract', () => {
       return POST(new Request(url, init));
     });
 
-    const result = await emitStrategyExportedEvent(event, { userId, companyId: empresaId, moduleSource: 'fbr-mkt' });
+    const first = await emitStrategyExportedEvent(event, { userId, companyId: empresaId, moduleSource: 'fbr-mkt' });
+    const second = await emitStrategyExportedEvent(event, { userId, companyId: empresaId, moduleSource: 'fbr-mkt' });
 
-    expect(result).toEqual({ status: 'sent', statusCode: 202 });
+    expect(first).toEqual({ status: 'sent', statusCode: 202 });
+    expect(second).toEqual({ status: 'sent', statusCode: 202 });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(fetchSpy).toHaveBeenCalledWith(
       endpoint,
       expect.objectContaining({
@@ -81,6 +156,15 @@ describe('MKT strategy.exported to Click contract', () => {
         body: JSON.stringify(event),
       }),
     );
+    expect(fakeDb.deals).toEqual([
+      expect.objectContaining({
+        id: estrategiaId,
+        empresa_id: empresaId,
+        titulo: 'Estrategia MKT - Plano MKT',
+        source: 'manual',
+      }),
+    ]);
+    expect(fakeDb.deal_events).toHaveLength(1);
 
     const audit = await import('@/app/api/proxy/click/audit/route');
     const auditResponse = await audit.GET(
@@ -100,6 +184,7 @@ describe('MKT strategy.exported to Click contract', () => {
         type: 'cross_module_event',
         metadata: expect.objectContaining({
           event: 'strategy.exported',
+          strategyId: estrategiaId,
           moduleSource: 'fbr-mkt',
           exportadoPor: userId,
           canaisSugeridos: ['linkedin', 'google_ads'],

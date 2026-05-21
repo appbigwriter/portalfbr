@@ -1,14 +1,16 @@
-import { contextOrResponse, jsonError } from '../_shared';
+import { checkObservabilityRateLimit, contextOrResponse, jsonError, jsonWithRateLimit } from '../_shared';
 import { getAgentsByEmpresa } from '@/lib/mkt/store-db';
-import { withSecurityHeaders } from '@/lib/mkt/security';
 
 export async function GET(request: Request) {
   const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
+    const rl = await checkObservabilityRateLimit(context, 'agents');
+    if (rl instanceof Response) return rl;
+
     const agentsData = await getAgentsByEmpresa(context);
-    return withSecurityHeaders(Response.json({ agents: agentsData }));
+    return jsonWithRateLimit({ agents: agentsData }, rl);
   } catch (error) {
     return jsonError(error);
   }

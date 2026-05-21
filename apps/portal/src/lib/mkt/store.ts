@@ -20,7 +20,6 @@ import {
   MktEstrategiaStatus,
   CampaignsQuery,
   MktAvaliacao,
-  MktAvaliacaoStatus,
 } from './types';
 import {
   MktEstrategiaSchema,
@@ -202,12 +201,14 @@ export async function saveDiagnostico(diagnostico: Omit<MktDiagnostico, 'id' | '
   if (existing) {
     const { data, error } = await supabase.from('mkt_diagnosticos').update(diagnostico).eq('id', existing.id).select().single();
     if (error) throw new Error(error.message);
+    await invalidateMktChatContextCache(diagnostico.estrategia_id);
     return data as MktDiagnostico;
   }
   
   const full = { ...diagnostico, id: crypto.randomUUID(), created_at: now() };
   const { data, error } = await supabase.from('mkt_diagnosticos').insert(full).select().single();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(diagnostico.estrategia_id);
   return data as MktDiagnostico;
 }
 
@@ -242,6 +243,7 @@ export async function saveVersao(versao: Omit<MktEstrategiaVersao, 'id' | 'creat
   if (error) throw new Error(error.message);
   
   await supabase.from('mkt_estrategias').update({ versao: versao.versao, status: 'ativa', updated_at: now() }).eq('id', versao.estrategia_id);
+  await invalidateMktChatContextCache(versao.estrategia_id);
   
   return data as MktEstrategiaVersao;
 }
@@ -267,6 +269,7 @@ export async function saveCopyVariants(variants: Omit<MktCopyVariant, 'id' | 'cr
   const inserts = variants.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_copywriting_variants').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(variants[0]!.estrategia_id);
   return data as MktCopyVariant[];
 }
 
@@ -283,6 +286,7 @@ export async function saveLeadMagnets(magnets: Omit<MktLeadMagnet, 'id' | 'creat
   const inserts = magnets.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_lead_magnets').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(magnets[0]!.estrategia_id);
   return data as MktLeadMagnet[];
 }
 
@@ -299,6 +303,7 @@ export async function saveCalendarItems(items: Omit<MktCalendarItem, 'id' | 'cre
   const inserts = items.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_calendar_items').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(items[0]!.estrategia_id);
   return data as MktCalendarItem[];
 }
 
@@ -315,6 +320,7 @@ export async function saveRoadmapTasks(tasks: Omit<MktRoadmapTask, 'id' | 'creat
   const inserts = tasks.map(v => ({ ...v, id: crypto.randomUUID(), created_at: now() }));
   const { data, error } = await supabase.from('mkt_roadmap_tasks').insert(inserts).select();
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(tasks[0]!.estrategia_id);
   return data as MktRoadmapTask[];
 }
 
@@ -393,6 +399,16 @@ export async function saveMktChatContextCache(
 
   if (error) throw new Error(error.message);
   return data as MktChatContextCacheRecord;
+}
+
+export async function invalidateMktChatContextCache(estrategiaId: string): Promise<void> {
+  const supabase = createSupabaseServerClient();
+  const { error } = await supabase
+    .from('mkt_chat_context_cache')
+    .delete()
+    .eq('estrategia_id', estrategiaId);
+
+  if (error) throw new Error(error.message);
 }
 
 export async function saveExport(exp: Omit<MktExport, 'id' | 'created_at'>): Promise<MktExport> {
@@ -595,16 +611,24 @@ export async function approveAvaliacao(avaliacaoId: string, context: MktRequestC
     .single();
 
   if (aError || !avaliacao) throw new Error('Avaliacao not found');
+  const typedAvaliacao = avaliacao as MktAvaliacao;
+  const dados = typedAvaliacao.dados_estrategicos as {
+    nicho?: string;
+    uvp?: string;
+    target_audience?: { primary?: string };
+    pain_points?: string[];
+    desires?: string[];
+    channels?: Array<{ name?: string }>;
+  };
 
   // 2. Criar a Estratégia oficial
   const estrategia = await createEstrategia(context, {
-    nome: avaliacao.titulo_proposta,
-    nicho: (avaliacao.dados_estrategicos as any)?.nicho ?? 'Geral',
+    nome: typedAvaliacao.titulo_proposta,
+    nicho: dados.nicho ?? 'Geral',
     status: 'processando'
   });
 
   // 3. Criar o Diagnóstico inicial baseado nos dados da avaliação
-  const dados = avaliacao.dados_estrategicos as any;
   await saveDiagnostico({
     estrategia_id: estrategia.id!,
     uvp: dados.uvp ?? 'UVP não definida',
@@ -615,7 +639,7 @@ export async function approveAvaliacao(avaliacaoId: string, context: MktRequestC
       dores: dados.pain_points ?? [],
       desejos: dados.desires ?? [],
       comportamento_digital: 'Digital Native',
-      canais_preferidos: dados.channels?.map((c: any) => c.name) ?? [],
+      canais_preferidos: dados.channels?.map((channel) => channel.name ?? '').filter(Boolean) ?? [],
     },
     swot: {
       forcas: ['Estratégia Aprovada pelo Board'],

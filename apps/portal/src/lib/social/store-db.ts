@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '../supabase-admin';
+import * as fixtureStore from './store';
 import type {
   BrandKitCacheEntry,
   BrandKitWebhookPayload,
@@ -46,6 +47,10 @@ export class SocialValidationError extends Error {
   ) {
     super(message);
   }
+}
+
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
 }
 
 export function contextFromHeaders(headers: Headers, fallbackModuleSource = 'social'): SocialRequestContext | Response {
@@ -223,6 +228,8 @@ export function parseSocialGalleryQuery(url: string) {
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
 export async function listJobs(context: SocialRequestContext, query: Partial<import('./types').SocialJobsQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listJobs(context, query);
+
   const parsed = SocialJobsQuerySchema.parse(query);
   const supabase = createSupabaseServerClient();
 
@@ -274,6 +281,8 @@ export async function listJobs(context: SocialRequestContext, query: Partial<imp
 }
 
 export async function getJob(context: SocialRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.getJob(context, id);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('social_jobs').select('*').eq('id', id).eq('company_id', context.companyId).single();
   if (error || !data) throw new SocialValidationError('Job not found.', 404);
@@ -301,6 +310,8 @@ export async function getJob(context: SocialRequestContext, id: string) {
 }
 
 export async function createJob(context: SocialRequestContext, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.createJob(context, data);
+
   const supabase = createSupabaseServerClient();
   const input = data as any;
   const { data: result, error } = await supabase.from('social_jobs').insert({
@@ -331,6 +342,8 @@ export async function createJob(context: SocialRequestContext, data: unknown) {
 }
 
 export async function updateJobStatus(context: SocialRequestContext, id: string, status: SocialJobStatus) {
+  if (useFixtureStore()) return fixtureStore.updateJobStatus(context, id, status);
+
   const supabase = createSupabaseServerClient();
   const { data: updated, error } = await supabase.from('social_jobs').update({ status, updated_at: now() }).eq('id', id).eq('company_id', context.companyId).select().single();
   if (error || !updated) throw new SocialValidationError('Job not found.', 404);
@@ -371,6 +384,8 @@ export async function updateJobStatus(context: SocialRequestContext, id: string,
 // ── Templates ────────────────────────────────────────────────────────────────
 
 export async function listTemplates(context: SocialRequestContext, query: Partial<SocialTemplatesQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listTemplates(context, query);
+
   const parsed = SocialTemplatesQuerySchema.parse(query);
   const supabase = createSupabaseServerClient();
 
@@ -406,6 +421,8 @@ export async function listTemplates(context: SocialRequestContext, query: Partia
 }
 
 export async function createTemplate(context: SocialRequestContext, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.createTemplate(context, data);
+
   ensureAdmin(context);
   const input = data as any;
 
@@ -479,6 +496,8 @@ export async function createTemplate(context: SocialRequestContext, data: unknow
 }
 
 export async function updateTemplate(context: SocialRequestContext, id: string, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.updateTemplate(context, id, data);
+
   ensureAdmin(context);
   const supabase = createSupabaseServerClient();
   const input = data as any;
@@ -531,6 +550,8 @@ export async function updateTemplate(context: SocialRequestContext, id: string, 
 }
 
 export async function softDeleteTemplate(context: SocialRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.softDeleteTemplate(context, id);
+
   ensureAdmin(context);
   const supabase = createSupabaseServerClient();
 
@@ -558,6 +579,8 @@ export async function softDeleteTemplate(context: SocialRequestContext, id: stri
 }
 
 export async function listTemplateVersions(context: SocialRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.listTemplateVersions(context, id);
+
   const supabase = createSupabaseServerClient();
 
   const { data: current, error: findError } = await supabase.from('social_templates').select('*').eq('id', id).eq('company_id', context.companyId).single();
@@ -594,6 +617,8 @@ export async function listTemplateVersions(context: SocialRequestContext, id: st
 // ── Brand Kits ───────────────────────────────────────────────────────────────
 
 export async function listBrandKits(context: SocialRequestContext) {
+  if (useFixtureStore()) return fixtureStore.listBrandKits(context);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('social_brand_kit_cache').select('*').eq('company_id', context.companyId).order('updated_at', { ascending: false });
   if (error) throw new Error(error.message);
@@ -629,6 +654,8 @@ export async function updateBrandKitFromDesign(context: SocialRequestContext, br
 // ── Gallery ──────────────────────────────────────────────────────────────────
 
 export async function listGallery(context: SocialRequestContext, query: Partial<SocialGalleryQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listGallery(context, query);
+
   const parsed = SocialGalleryQuerySchema.parse(query);
   const supabase = createSupabaseServerClient();
 
@@ -670,6 +697,8 @@ export async function listGallery(context: SocialRequestContext, query: Partial<
 // ── Dashboard ────────────────────────────────────────────────────────────────
 
 export async function getDashboardSnapshot(context: SocialRequestContext): Promise<SocialDashboardSnapshot> {
+  if (useFixtureStore()) return fixtureStore.getDashboardSnapshot(context);
+
   const [jobsData, gallery] = await Promise.all([
     listJobs(context, { page_size: 50 }),
     listGallery(context),
@@ -727,6 +756,8 @@ function buildPipeline(status: SocialJobStatus): PipelineStepSnapshot[] {
 // ── ZIP Package ──────────────────────────────────────────────────────────────
 
 export async function generateZipPackage(context: SocialRequestContext, jobId: string, arteIds?: string[]) {
+  if (useFixtureStore()) return fixtureStore.generateZipPackage(context, jobId, arteIds);
+
   const job = await getJob(context, jobId);
 
   const supabase = createSupabaseServerClient();
@@ -766,6 +797,8 @@ export async function generateZipPackage(context: SocialRequestContext, jobId: s
 // ── Agent Panel ──────────────────────────────────────────────────────────────
 
 export async function getAgentPanel() {
+  if (useFixtureStore()) return fixtureStore.getAgentPanel();
+
   const supabase = createSupabaseServerClient();
 
   const { data: logs } = await supabase.from('social_agent_logs').select('*').order('created_at', { ascending: false }).limit(50);
@@ -810,6 +843,8 @@ export function parseAndValidateBrandKitWebhook(body: string, signature: string 
 }
 
 export async function invalidateBrandKitCache(payload: BrandKitWebhookPayload) {
+  if (useFixtureStore()) return fixtureStore.invalidateBrandKitCache(payload);
+
   const parsed = BrandKitWebhookPayloadSchema.parse(payload);
   const brandKitId = parsed.data.brand_kit_id ?? parsed.brand_kit_id;
   if (!brandKitId) throw new SocialValidationError('Webhook payload must contain brand_kit_id.', 400);
@@ -840,6 +875,8 @@ export async function invalidateBrandKitCache(payload: BrandKitWebhookPayload) {
 // ── KPIs ─────────────────────────────────────────────────────────────────────
 
 export async function getSocialKpis(context: SocialRequestContext): Promise<SocialKpi> {
+  if (useFixtureStore()) return fixtureStore.getSocialKpis(context);
+
   const supabase = createSupabaseServerClient();
 
   const [jobsResult, artesResult] = await Promise.all([

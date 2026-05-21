@@ -5,6 +5,8 @@ const icons: Record<ClickDealHistory['type'], string> = {
   agent_triggered: 'AI',
   created: '+',
   cross_module_event: 'EVT',
+  deal_disposition_changed: 'ARQ',
+  document_uploaded: 'DOC',
   lead_received: 'SQL',
   message_sent: 'MSG',
   stage_changed: 'ET',
