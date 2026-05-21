@@ -140,33 +140,41 @@ export async function createEstrategia(context: MktRequestContext, data: unknown
 }
 
 export async function listEstrategias(context: MktRequestContext, query: Partial<MktEstrategiasQuery> = {}) {
-  const parsed = MktEstrategiasQuerySchema.parse(query);
-  const supabase = createSupabaseServerClient();
+  try {
+    const parsed = MktEstrategiasQuerySchema.parse(query);
+    const supabase = createSupabaseServerClient();
 
-  let q = supabase.from('mkt_estrategias').select('*', { count: 'exact' }).eq('empresa_id', context.companyId);
+    let q = supabase.from('mkt_estrategias').select('*', { count: 'exact' }).eq('empresa_id', context.companyId);
 
-  if (parsed.status && parsed.status.length > 0) {
-    q = q.in('status', parsed.status);
+    if (parsed.status && parsed.status.length > 0) {
+      q = q.in('status', parsed.status);
+    }
+
+    q = q.order(parsed.sort_by, { ascending: parsed.sort_dir === 'asc' });
+
+    const start = (parsed.page - 1) * parsed.page_size;
+    q = q.range(start, start + parsed.page_size - 1);
+
+    const { data, error, count } = await q;
+
+    if (error) throw new Error(error.message);
+
+    return {
+      items: data as MktEstrategia[],
+      pagination: {
+        page: parsed.page,
+        page_size: parsed.page_size,
+        total: count || 0,
+        total_pages: Math.ceil((count || 0) / parsed.page_size),
+      },
+    };
+  } catch (err) {
+    console.error('[MKT-STORE-DB] listEstrategias error:', err);
+    return {
+      items: [],
+      pagination: { page: 1, page_size: 10, total: 0, total_pages: 0 },
+    };
   }
-
-  q = q.order(parsed.sort_by, { ascending: parsed.sort_dir === 'asc' });
-
-  const start = (parsed.page - 1) * parsed.page_size;
-  q = q.range(start, start + parsed.page_size - 1);
-
-  const { data, error, count } = await q;
-
-  if (error) throw new Error(error.message);
-
-  return {
-    items: data as MktEstrategia[],
-    pagination: {
-      page: parsed.page,
-      page_size: parsed.page_size,
-      total: count || 0,
-      total_pages: Math.ceil((count || 0) / parsed.page_size),
-    },
-  };
 }
 
 export async function getEstrategia(estrategiaId: string, context: MktRequestContext): Promise<MktEstrategia> {

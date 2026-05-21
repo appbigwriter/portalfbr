@@ -2,7 +2,7 @@
 # Stage 1: base — imagem base com Node + npm configurado
 # ============================================================
 FROM node:20-alpine AS base
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat build-base cairo-dev pango-dev jpeg-dev giflib-dev pixman-dev
 WORKDIR /app
 
 # Instala turbo globalmente para orquestrar o monorepo
@@ -33,8 +33,10 @@ COPY --from=pruner /app/out/full/ .
 # 4. Build com Turborepo — respeita a ordem de dependências
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
-ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
-ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG SUPABASE_URL
+ARG SUPABASE_ANON_KEY
+ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}
+ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:-$SUPABASE_ANON_KEY}
 
 RUN turbo build --filter=@fbr/portal
 
@@ -43,7 +45,7 @@ RUN turbo build --filter=@fbr/portal
 # ============================================================
 FROM node:20-alpine AS runner
 # fontconfig e ttf-dejavu são necessários para o @napi-rs/canvas funcionar corretamente no Alpine
-RUN apk add --no-cache libc6-compat fontconfig ttf-dejavu
+RUN apk add --no-cache libc6-compat fontconfig ttf-dejavu cairo pango giflib pixman
 WORKDIR /app
 
 ENV NODE_ENV=production

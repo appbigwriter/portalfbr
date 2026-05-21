@@ -23,7 +23,10 @@ export async function checkObservabilityRateLimit(
     MKT_RATE_LIMITS.observability ?? { windowMs: 60_000, maxRequests: 60 },
   );
 
-  if (!result.allowed) return withSecurityHeaders(rateLimitResponse(result));
+  if (!result.allowed) {
+    if (result.unavailable) return result;
+    return withSecurityHeaders(rateLimitResponse(result));
+  }
   return result;
 }
 
