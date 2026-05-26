@@ -21,6 +21,28 @@ describe('MKT database migrations', () => {
     expect(sql).toContain('returns table(allowed boolean, remaining integer, reset_at_ms double precision)');
   });
 
+  it('defines the shared app rate-limit table and consume function used by production routes', () => {
+    const sql = readMigration('20260522000002_create_app_rate_limits.sql');
+
+    expect(sql).toContain('create table if not exists app_rate_limits');
+    expect(sql).toContain('key text primary key');
+    expect(sql).toContain('create or replace function app_consume_rate_limit');
+    expect(sql).toContain('security definer');
+    expect(sql).toContain('on conflict (key) do update');
+    expect(sql).toContain('returns table(allowed boolean, remaining integer, reset_at_ms double precision)');
+  });
+
+  it('migrates active historical MKT rate-limit buckets into the shared table', () => {
+    const sql = readMigration('20260522000002_create_app_rate_limits.sql');
+
+    expect(sql).toContain("to_regclass('public.mkt_rate_limits') is not null");
+    expect(sql).toContain('insert into app_rate_limits (key, count, reset_at, updated_at)');
+    expect(sql).toContain('from mkt_rate_limits');
+    expect(sql).toContain('where reset_at > now()');
+    expect(sql).toContain('on conflict (key) do update');
+    expect(sql).toContain('greatest(app_rate_limits.count, excluded.count)');
+  });
+
   it('defines persisted retry scheduling columns for MKT processing jobs', () => {
     const sql = readMigration('20260511000001_create_mkt_tables.sql');
 

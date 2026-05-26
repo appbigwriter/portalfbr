@@ -27,6 +27,9 @@ export const ArtigoSchema = z.object({
   etapa: EtapaArtigoSchema.default('coletado'),
   agente_atual: z.string().optional(),
   url_publicado: z.string().url().optional(),
+  wordpress_post_id: z.number().int().positive().optional(),
+  wordpress_status: z.enum(['pending', 'published', 'failed']).optional(),
+  wordpress_error: z.string().optional(),
   imagem_url: z.string().url().optional(),
   retry_count: z.number().int().default(0),
   created_by: z.string().uuid().optional(),
@@ -123,6 +126,19 @@ export const RedacaoAgentSchema = z.object({
   descricao: z.string().optional(),
 });
 export type RedacaoAgent = z.infer<typeof RedacaoAgentSchema>;
+
+export const RedacaoArticleLogSchema = z.object({
+  id: z.string().uuid().optional(),
+  company_id: z.string().uuid(),
+  artigo_id: z.string().uuid().optional(),
+  event_type: z.string().min(1),
+  agent_slot: z.string().optional(),
+  actor_id: z.string().uuid().optional(),
+  message: z.string().min(1),
+  metadata: z.record(z.unknown()).default({}),
+  created_at: z.string().optional(),
+});
+export type RedacaoArticleLog = z.infer<typeof RedacaoArticleLogSchema>;
 
 export const DashboardKpisSchema = z.object({
   total_artigos: z.number().int(),

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { consumePersistentRateLimit } from '@/lib/persistent-rate-limit';
 import { clickDocumentUploadSchema, createDealSchema, dealDispositionSchema, leadQualifiedEventSchema, messageSchema, normalizeLeadQualified, stageUpdateSchema, strategyExportedEventSchema, taskSchema } from './schemas';
 import {
   clickAgentSlots,
@@ -733,7 +733,7 @@ export async function recordStrategyExportedEvent(context: ClickRequestContext, 
       contato_email: '',
       estagio: 'contato_inicial',
       score: payload.data.score_viabilidade,
-      source: 'manual',
+      source: 'fbr_mkt',
     });
 
     if (dealError) throw new Error(dealError.message);
@@ -840,8 +840,14 @@ export async function triggerAgent(context: ClickRequestContext, dealId: string,
     return { status: 503 as const, body: { code: 'AGENT_UNAVAILABLE', message: 'Agent unavailable.' } };
   }
 
-  const limit = checkRateLimit(`${context.workspaceId}:${dealId}:${agent.id}`, 1, 30_000);
+  const limit = await consumePersistentRateLimit(`click:agent-trigger:${context.workspaceId}:${dealId}:${agent.id}`, {
+    windowMs: 30_000,
+    maxRequests: 1,
+  });
   if (!limit.allowed) {
+    if (limit.unavailable) {
+      return { status: 503 as const, body: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Rate limit infrastructure unavailable.' } };
+    }
     return { status: 429 as const, body: { code: 'DUPLICATE_TRIGGER', message: 'Agent already triggered recently.' } };
   }
 

@@ -98,7 +98,14 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
         nome: item.nome,
         persona_alvo: item.persona_alvo,
         funil_estagio: item.funil_estagio,
+        landing_hero: item.landing_page.hero,
+        landing_beneficios: item.landing_page.beneficios,
+        landing_social_proof: item.landing_page.social_proof,
         cta: item.landing_page.cta,
+        nurture_emails: item.nurture_emails.slice(0, 5).map((email) => ({
+          dia_envio: email.dia_envio,
+          assunto: email.assunto,
+        })),
       })),
     })}`,
     `Calendario: ${JSON.stringify(calendarSummary)}`,
@@ -117,7 +124,7 @@ export function buildMktChatSystemPrompt(context: MktChatContext): string {
       copy_variant_generation: 'novas variantes de copy vinculadas a campanha',
     })}`,
     '',
-    'Ao responder, considere diagnostico, estrategia, copy, calendario, roadmap e historico recente como um unico contexto operacional.',
+    'Ao responder, considere diagnostico, estrategia, copy, captacao, calendario, roadmap e historico recente como um unico contexto operacional.',
     'Quando houver sinais de inconsistencia, aponte o impacto e proponha a menor acao corretiva sem alterar versoes historicas em lugar.',
     'Se o usuario pedir ajuste de tom, budget, data, canais, KPIs, campanha, posicionamento ou copy, trate como refinamento versionado: explique a mudanca proposta, o artefato afetado e que a versao historica permanece preservada.',
   ].join('\n');
@@ -129,6 +136,7 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
   const topCampaigns = strategy?.campanhas.slice(0, 3).map((item) => item.nome).join(', ') || 'campanhas ainda nao definidas';
   const quickWins = context.calendario.filter((item) => item.is_quick_win).slice(0, 3);
   const roadmap = context.roadmap.slice(0, 3);
+  const primaryLeadMagnet = context.leadMagnets[0];
   const history = summarizeHistory(context.history);
   const inconsistencyFlags = detectMktChatInconsistencyFlags(context);
   const suggestions = buildMktChatProactiveSuggestions(context);
@@ -142,7 +150,7 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
     `Pedido atual: ${message.trim()}`,
     `Historico considerado: ${history.resumo || 'sem historico recente'}`,
     `Manifesto PRD: diagnostico=${contextManifest.diagnostico.status}, estrategia=${contextManifest.estrategia.status}, copy=${contextManifest.copy.total_variantes} variantes, captacao=${contextManifest.captacao.total_lead_magnets} lead magnets, calendario=${contextManifest.calendario.total_itens} itens, roadmap=${contextManifest.roadmap.total_tarefas} tarefas, historico=${contextManifest.historico.turnos_considerados} turnos.`,
-    `Contexto operacional considerado: ${operationalDigest.diagnostico}; ${operationalDigest.estrategia}; ${operationalDigest.copy}; ${operationalDigest.calendario}; ${operationalDigest.roadmap}.`,
+    `Contexto operacional considerado: ${operationalDigest.diagnostico}; ${operationalDigest.estrategia}; ${operationalDigest.copy}; ${operationalDigest.captacao}; ${operationalDigest.calendario}; ${operationalDigest.roadmap}.`,
     `Fonte do briefing: ${context.estrategia.doc_path ?? 'Nao informada'}; nicho ${context.diagnostico?.nicho ?? context.estrategia.nicho ?? 'Nao informado'}; budget diagnostico ${context.diagnostico?.budget_estimado ?? 'nao estimado'}; timeline diagnostico ${context.diagnostico?.timeline_estimado ?? 'nao estimada'}.`,
     `Tom de voz preferido: ${preferredTone.valor ?? 'nao informado'} (${preferredTone.origem}).`,
     '',
@@ -151,6 +159,9 @@ export function buildMktChatFallbackResponse({ context, message }: MktChatFallba
     `Canais prioritarios: ${topChannels}.`,
     `Campanhas prioritarias: ${topCampaigns}.`,
     `Assets de captacao disponiveis: ${context.copy.length} copies e ${context.leadMagnets.length} lead magnets.`,
+    primaryLeadMagnet
+      ? `Landing principal: ${primaryLeadMagnet.landing_page.hero}; CTA ${primaryLeadMagnet.landing_page.cta}; nutricao ${primaryLeadMagnet.nurture_emails.length} emails.`
+      : 'Landing principal: nenhuma landing de captacao persistida.',
     `Sinais de inconsistencia: ${inconsistencyFlags.length > 0 ? inconsistencyFlags.join('; ') : 'nenhum sinal critico no contexto atual'}.`,
     `Refinamentos detectados: ${refinementIntents.length > 0 ? refinementIntents.join(', ') : 'nenhum refinamento versionado solicitado'}.`,
     '',
@@ -186,13 +197,17 @@ export function createMktChatSseStream(
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
+      let eventSequence = 0;
+      const nextEventId = (eventType: 'delta' | 'error' | 'done') => `chat-${++eventSequence}-${eventType}`;
+
       try {
+        controller.enqueue(encoder.encode('retry: 5000\n\n'));
         for await (const delta of textStream) {
           for (const char of delta) {
-            controller.enqueue(encoder.encode(`event: delta\ndata: ${JSON.stringify({ delta: char })}\n\n`));
+            controller.enqueue(encoder.encode(`id: ${nextEventId('delta')}\nevent: delta\ndata: ${JSON.stringify({ delta: char })}\n\n`));
           }
         }
-        controller.enqueue(encoder.encode('event: done\ndata: {}\n\n'));
+        controller.enqueue(encoder.encode(`id: ${nextEventId('done')}\nevent: done\ndata: {}\n\n`));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Erro desconhecido no stream do chat.';
         try {
@@ -200,8 +215,8 @@ export function createMktChatSseStream(
         } catch {
           // The stream contract still terminates even if persistence of the error marker fails.
         }
-        controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ message })}\n\n`));
-        controller.enqueue(encoder.encode('event: done\ndata: {}\n\n'));
+        controller.enqueue(encoder.encode(`id: ${nextEventId('error')}\nevent: error\ndata: ${JSON.stringify({ message })}\n\n`));
+        controller.enqueue(encoder.encode(`id: ${nextEventId('done')}\nevent: done\ndata: {}\n\n`));
       } finally {
         controller.close();
       }
@@ -414,6 +429,7 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
   const strategy = context.versao?.conteudo;
   const primaryCampaign = strategy?.campanhas[0];
   const firstCopy = context.copy[0];
+  const firstLeadMagnet = context.leadMagnets[0];
   const firstCalendarItem = context.calendario[0];
   const firstRoadmapTask = context.roadmap[0];
   const preferredTone = detectMktChatPreferredTone(context);
@@ -439,6 +455,9 @@ export function buildMktChatOperationalDigest(context: MktChatContext) {
     copy: firstCopy
       ? `${context.copy.length} variantes; primeira ${firstCopy.tipo}/${firstCopy.canal} para ${firstCopy.campanha_nome}: ${firstCopy.conteudo}`
       : 'sem variantes de copy persistidas',
+    captacao: firstLeadMagnet
+      ? `${context.leadMagnets.length} lead magnets; primeiro ${firstLeadMagnet.nome} para ${firstLeadMagnet.persona_alvo}; landing "${firstLeadMagnet.landing_page.hero}" com CTA "${firstLeadMagnet.landing_page.cta}" e ${firstLeadMagnet.nurture_emails.length} emails de nutricao`
+      : 'sem landing pages ou sequencias de captacao persistidas',
     calendario: firstCalendarItem
       ? `${context.calendario.length} itens; primeiro ${firstCalendarItem.data} ${firstCalendarItem.canal}/${firstCalendarItem.tipo}: ${firstCalendarItem.tema} (${firstCalendarItem.status})`
       : 'sem calendario persistido',
@@ -482,6 +501,8 @@ export function buildMktChatContextManifest(context: MktChatContext) {
     captacao: {
       total_lead_magnets: context.leadMagnets.length,
       funis: [...new Set(context.leadMagnets.map((item) => item.funil_estagio))],
+      landing_pages: context.leadMagnets.filter((item) => item.landing_page.hero && item.landing_page.cta).length,
+      emails_nutricao: context.leadMagnets.reduce((total, item) => total + item.nurture_emails.length, 0),
     },
     calendario: {
       total_itens: context.calendario.length,

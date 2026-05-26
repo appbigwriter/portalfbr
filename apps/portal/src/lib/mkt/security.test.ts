@@ -29,7 +29,7 @@ describe('MKT security contracts', () => {
     await expect(checkPersistentRateLimit('chat:user:empresa:estrategia', { windowMs: 60_000, maxRequests: 10 }))
       .resolves
       .toEqual({ allowed: true, remaining: 4, resetAt: 1778733600000, source: 'supabase' });
-    expect(supabaseMocks.rpc).toHaveBeenCalledWith('mkt_consume_rate_limit', {
+    expect(supabaseMocks.rpc).toHaveBeenCalledWith('app_consume_rate_limit', {
       p_key: 'chat:user:empresa:estrategia',
       p_limit: 10,
       p_window_ms: 60_000,

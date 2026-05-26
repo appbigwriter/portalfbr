@@ -288,6 +288,7 @@ import { GET, POST } from './route';
 import { enqueueJob } from '@/lib/mkt/queue';
 import { checkPersistentRateLimit } from '@/lib/mkt/security';
 import {
+  getDiagnosticoByEstrategia,
   getMktChatContextCache,
   listCalendarByEstrategia,
   listCopyByEstrategia,
@@ -349,6 +350,15 @@ function collectSseDeltaPayloads(stream: string) {
     .filter(Boolean);
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolver) => {
+    resolve = resolver;
+  });
+
+  return { promise, resolve };
+}
+
 describe('MKT chat route contract', () => {
   beforeEach(() => {
     mockState.savedMessages.length = 0;
@@ -357,6 +367,7 @@ describe('MKT chat route contract', () => {
     vi.mocked(enqueueJob).mockClear();
     vi.mocked(getMktChatContextCache).mockClear();
     vi.mocked(saveMktChatContextCache).mockClear();
+    vi.mocked(getDiagnosticoByEstrategia).mockClear();
     vi.mocked(listVersoes).mockClear();
     vi.mocked(listCopyByEstrategia).mockClear();
     vi.mocked(listLeadMagnetsByEstrategia).mockClear();
@@ -587,6 +598,100 @@ describe('MKT chat route contract', () => {
     expect(body.suggestions.join(' ')).not.toContain('Campanha antiga do cache');
   });
 
+  it('loads diagnostic, copy, calendar, roadmap, and strategy artifacts concurrently for the chat context', async () => {
+    const diagnostico = deferred<MktDiagnostico>();
+    const versoes = deferred<MktEstrategiaVersao[]>();
+    const copy = deferred<MktCopyVariant[]>();
+    const leadMagnets = deferred<MktLeadMagnet[]>();
+    const calendario = deferred<MktCalendarItem[]>();
+    const roadmap = deferred<MktRoadmapTask[]>();
+
+    vi.mocked(getDiagnosticoByEstrategia).mockReturnValueOnce(diagnostico.promise);
+    vi.mocked(listVersoes).mockReturnValueOnce(versoes.promise);
+    vi.mocked(listCopyByEstrategia).mockReturnValueOnce(copy.promise);
+    vi.mocked(listLeadMagnetsByEstrategia).mockReturnValueOnce(leadMagnets.promise);
+    vi.mocked(listCalendarByEstrategia).mockReturnValueOnce(calendario.promise);
+    vi.mocked(listRoadmapByEstrategia).mockReturnValueOnce(roadmap.promise);
+
+    const responsePromise = GET(request(), { params: Promise.resolve({ id: mockState.estrategiaId }) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getDiagnosticoByEstrategia).toHaveBeenCalledOnce();
+    expect(listVersoes).toHaveBeenCalledOnce();
+    expect(listCopyByEstrategia).toHaveBeenCalledOnce();
+    expect(listLeadMagnetsByEstrategia).toHaveBeenCalledOnce();
+    expect(listCalendarByEstrategia).toHaveBeenCalledOnce();
+    expect(listRoadmapByEstrategia).toHaveBeenCalledOnce();
+
+    diagnostico.resolve(fixtures.diagnostico);
+    versoes.resolve([fixtures.versao]);
+    copy.resolve(fixtures.copy);
+    leadMagnets.resolve(fixtures.leadMagnets);
+    calendario.resolve(fixtures.calendario);
+    roadmap.resolve(fixtures.roadmap);
+
+    const response = await responsePromise;
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.suggestions).toEqual(expect.arrayContaining([
+      expect.stringContaining('Diagnostico Executivo'),
+      expect.stringContaining('Quick win de autoridade'),
+    ]));
+  });
+
+  it('scopes copy, captation, calendar, and roadmap artifacts to the active strategy version', async () => {
+    const staleCopy: MktCopyVariant = {
+      ...fixtures.copy[0]!,
+      id: crypto.randomUUID(),
+      versao: 1,
+      conteudo: 'Copy antiga que nao deve entrar no contexto.',
+    };
+    const staleLeadMagnet: MktLeadMagnet = {
+      ...fixtures.leadMagnets[0]!,
+      id: crypto.randomUUID(),
+      versao: 1,
+      nome: 'Lead magnet antigo',
+    };
+    const staleCalendar: MktCalendarItem = {
+      ...fixtures.calendario[0]!,
+      id: crypto.randomUUID(),
+      versao: 1,
+      tema: 'Tema antigo do calendario',
+    };
+    const staleRoadmap: MktRoadmapTask = {
+      ...fixtures.roadmap[0]!,
+      id: crypto.randomUUID(),
+      versao: 1,
+      item: 'Tarefa antiga do roadmap',
+    };
+
+    vi.mocked(listCopyByEstrategia).mockResolvedValueOnce([staleCopy, ...fixtures.copy]);
+    vi.mocked(listLeadMagnetsByEstrategia).mockResolvedValueOnce([staleLeadMagnet, ...fixtures.leadMagnets]);
+    vi.mocked(listCalendarByEstrategia).mockResolvedValueOnce([staleCalendar, ...fixtures.calendario]);
+    vi.mocked(listRoadmapByEstrategia).mockResolvedValueOnce([staleRoadmap, ...fixtures.roadmap]);
+
+    const response = await GET(request(), { params: Promise.resolve({ id: mockState.estrategiaId }) });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(saveMktChatContextCache).toHaveBeenCalledWith(
+      mockState.estrategiaId,
+      expect.objectContaining({ companyId: mockState.companyId }),
+      expect.objectContaining({
+        copy: fixtures.copy,
+        leadMagnets: fixtures.leadMagnets,
+        calendario: fixtures.calendario,
+        roadmap: fixtures.roadmap,
+      }),
+      30 * 60 * 1000,
+    );
+    expect(JSON.stringify(body)).not.toContain('Copy antiga');
+    expect(JSON.stringify(body)).not.toContain('Lead magnet antigo');
+    expect(JSON.stringify(body)).not.toContain('Tema antigo');
+    expect(JSON.stringify(body)).not.toContain('Tarefa antiga');
+  });
+
   it('persists user and assistant messages while streaming fallback responses through SSE', async () => {
     const response = await POST(
       request({
@@ -600,6 +705,8 @@ describe('MKT chat route contract', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(stream.startsWith('retry: 5000\n\n')).toBe(true);
+    expect(stream).toContain('id: chat-1-delta');
     expect(stream).toContain('event: delta');
     expect(stream).toContain('event: done');
     expect(assistantText).toContain('Contexto operacional considerado');
@@ -685,6 +792,8 @@ describe('MKT chat route contract', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(stream.startsWith('retry: 5000\n\n')).toBe(true);
+    expect(stream).toContain('id: chat-1-delta');
     expect(stream).toContain('event: delta');
     expect(stream).toContain('event: done');
     expect(assistantText).toBe(llmMocks.state.text);
@@ -725,6 +834,8 @@ describe('MKT chat route contract', () => {
 
     expect(response.status).toBe(200);
     expect(collectSseDeltas(stream)).toBe('Resposta parcial');
+    expect(stream.startsWith('retry: 5000\n\n')).toBe(true);
+    expect(stream).toContain('id: chat-17-error');
     expect(stream).toContain('event: error');
     expect(stream).toContain('"message":"Conexao LLM encerrada"');
     expect(stream.trim().endsWith('event: done\ndata: {}')).toBe(true);

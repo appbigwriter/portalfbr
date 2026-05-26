@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { z } from 'zod';
 import {
   Partner,
@@ -8,15 +9,11 @@ import {
   VALID_TRANSITIONS,
   PartnersQuery,
   PartnersQuerySchema,
-  EspacoPublicitario,
   EspacoPublicitarioSchema,
   Receita,
   ReceitaSchema,
-  Anomaly,
   AnomalySeverity,
-  MediaKit,
   MediaKitCreateBodySchema,
-  RateCard,
   RateCardSchema,
   DashboardKpis,
   TransitionStageBody,
@@ -48,6 +45,18 @@ export class SalesValidationError extends Error {
 
 const COMPANY_ALPHA = '11111111-1111-4111-8111-111111111111';
 const USER_SYSTEM = '33333333-3333-4333-8333-333333333333';
+const SALES_MEDIA_KITS_BUCKET = 'media-kits';
+const SALES_MEDIA_KIT_DOWNLOAD_TTL_SECONDS = 60 * 60;
+const SALES_MEDIA_KIT_SHARE_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+let testPartners: Partner[] = [];
+let testReceitas: Receita[] = [];
+let testPartnerEvents: PartnerEvent[] = [];
+let testFinanceDeliveryAttempts: SalesFinanceDeliveryAttempt[] = [];
+
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
+}
 
 function now() {
   return new Date().toISOString();
@@ -64,6 +73,10 @@ function getServiceSupabase() {
 }
 
 async function resolveUuids(context: SalesRequestContext) {
+  if (useFixtureStore()) {
+    return { userId: context.userId || USER_SYSTEM, companyId: context.companyId || COMPANY_ALPHA };
+  }
+
   const supabase = getServiceSupabase();
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   
@@ -82,7 +95,7 @@ async function resolveUuids(context: SalesRequestContext) {
         await supabase.from('empresas').insert({
           id: dummyId,
           nome: 'Empresa Alpha',
-          slug: 'empresa-alpha-' + Math.random().toString(36).substring(2, 7)
+          slug: `empresa-alpha-${dummyId.slice(0, 8)}`,
         });
       }
       companyId = dummyId;
@@ -109,9 +122,18 @@ async function resolveUuids(context: SalesRequestContext) {
 }
 
 export async function resetSalesStoreForTests() {
+  if (useFixtureStore()) {
+    testPartners = [];
+    testReceitas = [];
+    testPartnerEvents = [];
+    testFinanceDeliveryAttempts = [];
+    return;
+  }
+
   const supabase = getServiceSupabase();
   
   // Clean tables
+  await supabase.from('sales_finance_delivery_attempts').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_partner_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_receitas').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_anomalies').delete().neq('id', '00000000-0000-0000-0000-000000000000');
@@ -221,6 +243,29 @@ export function parsePartnersQuery(url: string): PartnersQuery {
 }
 
 export async function listPartners(context: SalesRequestContext, query: Partial<PartnersQuery> = {}) {
+  if (useFixtureStore()) {
+    const { companyId } = await resolveUuids(context);
+    const parsed = PartnersQuerySchema.parse(query);
+    const filtered = testPartners
+      .filter((partner) => partner.company_id === companyId)
+      .filter((partner) => !parsed.busca || partner.nome.toLowerCase().includes(parsed.busca.toLowerCase()))
+      .filter((partner) => !parsed.estagio || parsed.estagio.includes(partner.estagio))
+      .filter((partner) => !parsed.tipo || parsed.tipo.includes(partner.tipo));
+    const direction = parsed.sort_dir === 'asc' ? 1 : -1;
+    const ordered = [...filtered].sort((left, right) => String(left[parsed.sort_by] ?? '').localeCompare(String(right[parsed.sort_by] ?? '')) * direction);
+    const start = (parsed.page - 1) * parsed.page_size;
+    const items = ordered.slice(start, start + parsed.page_size);
+    return {
+      items,
+      pagination: {
+        page: parsed.page,
+        page_size: parsed.page_size,
+        total: filtered.length,
+        total_pages: Math.ceil(filtered.length / parsed.page_size),
+      },
+    };
+  }
+
   const supabase = getServiceSupabase();
   const { companyId } = await resolveUuids(context);
   const parsed = PartnersQuerySchema.parse(query);
@@ -261,6 +306,13 @@ export async function listPartners(context: SalesRequestContext, query: Partial<
 }
 
 export async function getPartner(context: SalesRequestContext, id: string) {
+  if (useFixtureStore()) {
+    const { companyId } = await resolveUuids(context);
+    const partner = testPartners.find((item) => item.id === id && item.company_id === companyId);
+    if (!partner) throw new SalesValidationError('Partner not found.', 404);
+    return partner;
+  }
+
   const supabase = getServiceSupabase();
   const { companyId } = await resolveUuids(context);
 
@@ -291,8 +343,57 @@ export async function ingestDealClosed(context: SalesRequestContext, data: unkno
     throw error;
   }
 
-  const supabase = getServiceSupabase();
   const { userId, companyId } = await resolveUuids(context);
+  const existingFixture = testPartners.find(
+    (partner) => partner.company_id === companyId && partner.nome.toLowerCase() === payload.data.empresa_nome.toLowerCase(),
+  );
+
+  if (useFixtureStore()) {
+    if (existingFixture) return { created: false, partner: existingFixture };
+
+    const partner = PartnerSchema.parse({
+      id: crypto.randomUUID(),
+      company_id: companyId,
+      nome: payload.data.empresa_nome,
+      tipo: 'patrocinio_direto',
+      estagio: 'prospect',
+      contato_nome: payload.data.contato_nome,
+      contato_email: payload.data.contato_email,
+      contato_telefone: payload.data.dados_cliente?.telefone,
+      site: payload.data.dados_cliente?.site,
+      cnpj: payload.data.dados_cliente?.cnpj,
+      pais: 'Brasil',
+      valor_estimado: payload.data.valor_estimado,
+      sla_pagamento: 30,
+      observacoes: payload.data.produto_fechado,
+      owner_id: userId,
+      created_by: userId,
+      created_at: now(),
+      updated_at: now(),
+    });
+    testPartners.push(partner);
+    testPartnerEvents.push({
+      id: crypto.randomUUID(),
+      partner_id: partner.id!,
+      tipo: 'transicao_estagio',
+      de: undefined,
+      para: 'prospect',
+      actor_type: 'sistema',
+      actor_id: userId,
+      actor_nome: 'FBR-Click',
+      descricao: `Deal fechado importado do Click para prospect: ${payload.data.produto_fechado}`,
+      metadata: {
+        deal_id: payload.data.deal_id,
+        historico_deal: payload.data.historico_deal,
+        before: null,
+        after: { estagio: 'prospect', valor_estimado: payload.data.valor_estimado },
+      },
+      created_at: now(),
+    });
+    return { created: true, partner };
+  }
+
+  const supabase = getServiceSupabase();
 
   const { data: existing } = await supabase
     .from('sales_partners')
@@ -310,7 +411,7 @@ export async function ingestDealClosed(context: SalesRequestContext, data: unkno
     company_id: companyId,
     nome: payload.data.empresa_nome,
     tipo: 'patrocinio_direto',
-    estagio: 'onboarding',
+    estagio: 'prospect',
     contato_nome: payload.data.contato_nome,
     contato_email: payload.data.contato_email,
     contato_telefone: payload.data.dados_cliente?.telefone,
@@ -340,16 +441,16 @@ export async function ingestDealClosed(context: SalesRequestContext, data: unkno
     company_id: companyId,
     tipo: 'transicao_estagio',
     de: null,
-    para: 'onboarding',
+    para: 'prospect',
     actor_type: 'sistema',
     actor_id: userId,
     actor_nome: 'FBR-Click',
-    descricao: `Deal fechado importado do Click para onboarding: ${payload.data.produto_fechado}`,
+    descricao: `Deal fechado importado do Click para prospect: ${payload.data.produto_fechado}`,
     metadata: {
       deal_id: payload.data.deal_id,
       historico_deal: payload.data.historico_deal,
       before: null,
-      after: { estagio: 'onboarding', valor_estimado: payload.data.valor_estimado },
+      after: { estagio: 'prospect', valor_estimado: payload.data.valor_estimado },
     },
     created_at: now(),
   };
@@ -365,7 +466,6 @@ export async function createPartner(context: SalesRequestContext, data: unknown)
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
-  const supabase = getServiceSupabase();
   const { userId, companyId } = await resolveUuids(context);
 
   try {
@@ -378,6 +478,27 @@ export async function createPartner(context: SalesRequestContext, data: unknown)
       id: crypto.randomUUID(),
     });
 
+    if (useFixtureStore()) {
+      const exists = testPartners.some((partner) => partner.company_id === companyId && partner.nome.toLowerCase() === validated.nome.toLowerCase() && partner.tipo === validated.tipo);
+      if (exists) {
+        throw new SalesValidationError('Partner with this name and type already exists.', 409);
+      }
+      testPartners.push(validated);
+      testPartnerEvents.push({
+        id: crypto.randomUUID(),
+        partner_id: validated.id!,
+        tipo: 'transicao_estagio',
+        para: 'prospect',
+        actor_type: 'humano',
+        actor_id: userId,
+        descricao: 'Parceiro criado',
+        metadata: {},
+        created_at: now(),
+      });
+      return validated;
+    }
+
+    const supabase = getServiceSupabase();
     const { data: exists } = await supabase
       .from('sales_partners')
       .select('id')
@@ -581,9 +702,14 @@ export async function transitionPartnerStage(
 }
 
 export async function listPartnerEvents(context: SalesRequestContext, partnerId: string) {
-  const supabase = getServiceSupabase();
-  const { companyId } = await resolveUuids(context);
+  if (useFixtureStore()) {
+    await getPartner(context, partnerId);
+    return testPartnerEvents
+      .filter((event) => event.partner_id === partnerId)
+      .sort((left, right) => String(right.created_at ?? '').localeCompare(String(left.created_at ?? '')));
+  }
 
+  const supabase = getServiceSupabase();
   await getPartner(context, partnerId); // verifies partner exists in company context
 
   const { data, error } = await supabase
@@ -779,6 +905,16 @@ export async function getEspacoPerformance(context: SalesRequestContext, id: str
 }
 
 export async function listReceitas(context: SalesRequestContext, filters?: { status?: string; parceiro_id?: string; periodo?: string }) {
+  if (useFixtureStore()) {
+    const { companyId } = await resolveUuids(context);
+    return testReceitas
+      .filter((receita) => receita.company_id === companyId)
+      .filter((receita) => !filters?.status || receita.status === filters.status)
+      .filter((receita) => !filters?.parceiro_id || receita.parceiro_id === filters.parceiro_id)
+      .filter((receita) => !filters?.periodo || receita.periodo_ref === filters.periodo)
+      .sort((left, right) => String(right.created_at ?? '').localeCompare(String(left.created_at ?? '')));
+  }
+
   const supabase = getServiceSupabase();
   const { companyId } = await resolveUuids(context);
 
@@ -805,7 +941,6 @@ export async function createReceita(context: SalesRequestContext, data: unknown)
     throw new SalesValidationError('JSON object payload is required.', 400);
   }
 
-  const supabase = getServiceSupabase();
   const { companyId } = await resolveUuids(context);
 
   try {
@@ -817,6 +952,13 @@ export async function createReceita(context: SalesRequestContext, data: unknown)
       id: crypto.randomUUID(),
     });
 
+    if (useFixtureStore()) {
+      await getPartner(context, validated.parceiro_id);
+      testReceitas.push(validated);
+      return validated;
+    }
+
+    const supabase = getServiceSupabase();
     const { data: created, error } = await supabase
       .from('sales_receitas')
       .insert(validated)
@@ -834,6 +976,29 @@ export async function createReceita(context: SalesRequestContext, data: unknown)
 }
 
 export async function buildPaymentReceivedForward(context: SalesRequestContext, receitaId: string): Promise<PaymentReceivedForward> {
+  if (useFixtureStore()) {
+    const { companyId } = await resolveUuids(context);
+    const receita = testReceitas.find((item) => item.id === receitaId && item.company_id === companyId);
+    if (!receita) throw new SalesValidationError('Receita not found.', 404);
+    const partner = testPartners.find((item) => item.id === receita.parceiro_id && item.company_id === companyId);
+    if (!partner) throw new SalesValidationError('Partner not found for receita.', 404);
+
+    return {
+      event: 'payment.received',
+      data: {
+        parceiro_id: partner.id!,
+        parceiro_nome: partner.nome,
+        empresa_id: companyId,
+        valor: Number(receita.valor_recebido ?? receita.valor_esperado),
+        moeda: 'BRL',
+        periodo_ref: receita.periodo_ref,
+        data_recebimento: receita.data_recebimento ?? now(),
+        tipo_parceria: partner.ad_network ?? partner.tipo,
+        notas: receita.observacoes ?? undefined,
+      },
+    };
+  }
+
   const supabase = getServiceSupabase();
   const { companyId } = await resolveUuids(context);
 
@@ -876,33 +1041,50 @@ export async function buildPaymentReceivedForward(context: SalesRequestContext, 
 }
 
 export type FinanceForwardResult =
-  | { status: 'sent'; statusCode: number; response: unknown }
-  | { status: 'skipped'; reason: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED' }
-  | { status: 'failed'; statusCode?: number; message: string };
+  | { status: 'sent'; statusCode: number; response: unknown; attempt: SalesFinanceDeliveryAttempt }
+  | { status: 'skipped'; reason: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED'; attempt: SalesFinanceDeliveryAttempt }
+  | { status: 'failed'; statusCode?: number; message: string; attempt: SalesFinanceDeliveryAttempt };
+
+export interface SalesFinanceDeliveryAttempt {
+  id: string;
+  company_id: string;
+  receita_id?: string | null;
+  event_name: 'payment.received';
+  event_payload: PaymentReceivedForward;
+  status: 'sent' | 'failed' | 'skipped';
+  endpoint?: string | null;
+  status_code?: number | null;
+  response_payload?: unknown;
+  error_message?: string | null;
+  retry_count: number;
+  next_attempt_at?: string | null;
+  created_at: string;
+}
 
 export function resolveFinanceIntakeEndpoint(
   explicitEndpoint = process.env.SALES_FINANCE_INTAKE_URL,
-  baseUrl = process.env.NEXTAUTH_URL ?? process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? process.env.VERCEL_URL,
 ): string | null {
   if (explicitEndpoint && explicitEndpoint.trim().length > 0) {
     return explicitEndpoint;
   }
 
-  if (!baseUrl || baseUrl.trim().length === 0) {
-    return null;
-  }
-
-  const normalizedBase = /^https?:\/\//i.test(baseUrl) ? baseUrl : `https://${baseUrl}`;
-  return new URL('/api/proxy/finance/recebimentos/sales-intake', normalizedBase).toString();
+  return null;
 }
 
 export async function emitPaymentReceivedEvent(
   event: PaymentReceivedForward,
   context: SalesRequestContext,
   endpoint = resolveFinanceIntakeEndpoint(),
+  receitaId?: string,
 ): Promise<FinanceForwardResult> {
   if (!endpoint) {
-    return { status: 'skipped', reason: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED' };
+    const attempt = await recordSalesFinanceDeliveryAttempt(context, event, {
+      receitaId,
+      status: 'skipped',
+      endpoint: null,
+      errorMessage: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED',
+    });
+    return { status: 'skipped', reason: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED', attempt };
   }
 
   try {
@@ -921,13 +1103,93 @@ export async function emitPaymentReceivedEvent(
     const parsed = text ? JSON.parse(text) : null;
 
     if (!response.ok) {
-      return { status: 'failed', statusCode: response.status, message: text };
+      const attempt = await recordSalesFinanceDeliveryAttempt(context, event, {
+        receitaId,
+        status: 'failed',
+        endpoint,
+        statusCode: response.status,
+        errorMessage: text,
+      });
+      return { status: 'failed', statusCode: response.status, message: text, attempt };
     }
 
-    return { status: 'sent', statusCode: response.status, response: parsed };
+    const attempt = await recordSalesFinanceDeliveryAttempt(context, event, {
+      receitaId,
+      status: 'sent',
+      endpoint,
+      statusCode: response.status,
+      responsePayload: parsed,
+    });
+    return { status: 'sent', statusCode: response.status, response: parsed, attempt };
   } catch (error) {
-    return { status: 'failed', message: error instanceof Error ? error.message : 'Unknown Finance bridge error' };
+    const message = error instanceof Error ? error.message : 'Unknown Finance bridge error';
+    const attempt = await recordSalesFinanceDeliveryAttempt(context, event, {
+      receitaId,
+      status: 'failed',
+      endpoint,
+      errorMessage: message,
+    });
+    return { status: 'failed', message, attempt };
   }
+}
+
+async function recordSalesFinanceDeliveryAttempt(
+  context: SalesRequestContext,
+  event: PaymentReceivedForward,
+  input: {
+    receitaId?: string | undefined;
+    status: SalesFinanceDeliveryAttempt['status'];
+    endpoint?: string | null;
+    statusCode?: number;
+    responsePayload?: unknown;
+    errorMessage?: string | null;
+  },
+): Promise<SalesFinanceDeliveryAttempt> {
+  const createdAt = now();
+  const attempt: SalesFinanceDeliveryAttempt = {
+    id: crypto.randomUUID(),
+    company_id: context.companyId,
+    receita_id: input.receitaId ?? null,
+    event_name: event.event,
+    event_payload: event,
+    status: input.status,
+    endpoint: input.endpoint ?? null,
+    status_code: input.statusCode ?? null,
+    response_payload: input.responsePayload ?? null,
+    error_message: input.errorMessage ?? null,
+    retry_count: 0,
+    next_attempt_at: input.status === 'failed' ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null,
+    created_at: createdAt,
+  };
+
+  if (useFixtureStore()) {
+    testFinanceDeliveryAttempts.push(attempt);
+    return clone(attempt);
+  }
+
+  const supabase = getServiceSupabase();
+  const { data, error } = await supabase
+    .from('sales_finance_delivery_attempts')
+    .insert({
+      id: attempt.id,
+      company_id: attempt.company_id,
+      receita_id: attempt.receita_id,
+      event_name: attempt.event_name,
+      event_payload: attempt.event_payload,
+      status: attempt.status,
+      endpoint: attempt.endpoint,
+      status_code: attempt.status_code,
+      response_payload: attempt.response_payload,
+      error_message: attempt.error_message,
+      retry_count: attempt.retry_count,
+      next_attempt_at: attempt.next_attempt_at,
+      created_at: attempt.created_at,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data as SalesFinanceDeliveryAttempt;
 }
 
 export async function runReconciliation(context: SalesRequestContext): Promise<ReconciliationResult> {
@@ -1239,29 +1501,144 @@ export async function createMediaKit(context: SalesRequestContext, body: unknown
     return existing[0];
   }
 
-  const mediaKit = {
-    id: crypto.randomUUID(),
+  const mediaKitId = crypto.randomUUID();
+  const storagePath = buildSalesMediaKitStoragePath(companyId, mediaKitId);
+  const createdAt = now();
+  const mediaKitJob = {
+    id: mediaKitId,
     company_id: companyId,
     produto_id: parsed.produto_id,
     produto_nome: `Produto ${parsed.produto_id}`,
     periodo_inicio: parsed.periodo_inicio,
     periodo_fim: parsed.periodo_fim,
-    status: 'concluido',
-    download_url: `https://storage.example.com/media-kits/${crypto.randomUUID()}.pdf`,
-    share_url: `https://share.example.com/kit-${crypto.randomUUID()}`,
-    share_expira_em: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    created_at: now(),
-    updated_at: now(),
+    formatos: parsed.formatos ?? [],
+    status: 'gerando',
+    storage_path: storagePath,
+    download_url: null,
+    share_url: null,
+    share_expira_em: null,
+    erro: null,
+    created_at: createdAt,
+    updated_at: createdAt,
   };
 
-  const { data: created, error } = await supabase
+  const { data: createdJob, error: jobError } = await supabase
     .from('sales_media_kits')
-    .insert(mediaKit)
+    .insert(mediaKitJob)
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
-  return created;
+  if (jobError) throw new Error(jobError.message);
+
+  try {
+    const pdf = await buildSalesMediaKitPdfBuffer({
+      kitId: mediaKitId,
+      produtoId: parsed.produto_id,
+      periodoInicio: parsed.periodo_inicio,
+      periodoFim: parsed.periodo_fim,
+      formatos: parsed.formatos ?? [],
+    });
+
+    const { error: uploadError } = await supabase.storage
+      .from(SALES_MEDIA_KITS_BUCKET)
+      .upload(storagePath, pdf, {
+        contentType: 'application/pdf',
+        upsert: true,
+      });
+    if (uploadError) throw new Error(uploadError.message);
+
+    const { data: downloadData, error: downloadError } = await supabase.storage
+      .from(SALES_MEDIA_KITS_BUCKET)
+      .createSignedUrl(storagePath, SALES_MEDIA_KIT_DOWNLOAD_TTL_SECONDS);
+    if (downloadError) throw new Error(downloadError.message);
+
+    const { data: shareData, error: shareError } = await supabase.storage
+      .from(SALES_MEDIA_KITS_BUCKET)
+      .createSignedUrl(storagePath, SALES_MEDIA_KIT_SHARE_TTL_SECONDS);
+    if (shareError) throw new Error(shareError.message);
+
+    const { data: completed, error: completeError } = await supabase
+      .from('sales_media_kits')
+      .update({
+        status: 'concluido',
+        download_url: downloadData.signedUrl,
+        share_url: shareData.signedUrl,
+        share_expira_em: new Date(Date.now() + SALES_MEDIA_KIT_SHARE_TTL_SECONDS * 1000).toISOString(),
+        file_size_bytes: pdf.byteLength,
+        erro: null,
+        updated_at: now(),
+      })
+      .eq('id', mediaKitId)
+      .eq('company_id', companyId)
+      .select()
+      .single();
+
+    if (completeError) throw new Error(completeError.message);
+    return completed;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown media kit generation error.';
+    await supabase
+      .from('sales_media_kits')
+      .update({
+        status: 'erro',
+        erro: message,
+        updated_at: now(),
+      })
+      .eq('id', mediaKitId)
+      .eq('company_id', companyId);
+
+    if (createdJob) {
+      return {
+        ...createdJob,
+        status: 'erro',
+        erro: message,
+        updated_at: now(),
+      };
+    }
+    throw error;
+  }
+}
+
+export function buildSalesMediaKitStoragePath(companyId: string, mediaKitId: string): string {
+  return `${companyId}/${mediaKitId}.pdf`;
+}
+
+export async function buildSalesMediaKitPdfBuffer(input: {
+  kitId: string;
+  produtoId: string;
+  periodoInicio: string;
+  periodoFim: string;
+  formatos?: string[];
+}): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([612, 792]);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const lines = [
+    `Kit: ${input.kitId}`,
+    `Produto: ${input.produtoId}`,
+    `Periodo: ${input.periodoInicio} a ${input.periodoFim}`,
+    `Formatos: ${input.formatos?.length ? input.formatos.join(', ') : 'padrao'}`,
+  ];
+
+  page.drawText('FBR-Sales Media Kit', {
+    x: 72,
+    y: 720,
+    size: 18,
+    font: bold,
+    color: rgb(0.08, 0.1, 0.14),
+  });
+  lines.forEach((line, index) => {
+    page.drawText(line, {
+      x: 72,
+      y: 680 - index * 22,
+      size: 11,
+      font: regular,
+      color: rgb(0.08, 0.1, 0.14),
+    });
+  });
+
+  return Buffer.from(await pdf.save());
 }
 
 export async function getDashboardKpis(context: SalesRequestContext): Promise<DashboardKpis> {

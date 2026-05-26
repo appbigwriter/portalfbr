@@ -25,7 +25,9 @@ vi.mock('@/lib/mkt/security', () => ({
     'X-RateLimit-Remaining': String(result.remaining),
     'X-RateLimit-Reset': String(Math.ceil(result.resetAt / 1000)),
   })),
-  rateLimitResponse: vi.fn(() => Response.json({ code: 'RATE_LIMITED' }, { status: 429 })),
+  rateLimitResponse: vi.fn((result: { unavailable?: boolean }) =>
+    Response.json({ code: result.unavailable ? 'RATE_LIMIT_UNAVAILABLE' : 'RATE_LIMITED' }, { status: result.unavailable ? 503 : 429 }),
+  ),
   withSecurityHeaders: vi.fn((response: Response) => {
     response.headers.set('X-Content-Type-Options', 'nosniff');
     return response;
@@ -128,5 +130,21 @@ describe('MKT operational route rate limits', () => {
       { windowMs: 60_000, maxRequests: 60 },
     );
     expect(markNotificationRead).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the persistent observability limiter is unavailable', async () => {
+    vi.mocked(checkPersistentRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.parse('2026-05-20T12:00:00.000Z'),
+      unavailable: true,
+      source: 'supabase',
+    });
+
+    const response = await getDashboard(request('dashboard'));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(getDashboardKpis).not.toHaveBeenCalled();
   });
 });

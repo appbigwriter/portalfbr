@@ -107,14 +107,14 @@ export function IntakeWizard() {
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link>
         <span>/</span>
-        <Link href="/mkt">MKT</Link>
+        <Link href="/mkt">GE</Link>
         <span>/</span>
         <span>Nova Estrategia</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>Nova Estrategia</h1>
           <span>Descreva sua empresa ou faca upload de um documento de viabilidade.</span>
         </div>

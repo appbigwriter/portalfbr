@@ -16,6 +16,7 @@ import {
   HandoffSchema,
 } from './types';
 import { createSupabaseServerClient } from '../supabase-admin';
+import * as fixtureStore from './store';
 
 export interface VideoFlowRequestContext {
   companyId: string;
@@ -40,6 +41,10 @@ function now() {
   return new Date().toISOString();
 }
 
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
+}
+
 import {
   initialProductions,
   initialConcepts,
@@ -48,6 +53,11 @@ import {
 } from './store';
 
 export async function resetVideoFlowStoreForTests() {
+  if (useFixtureStore()) {
+    fixtureStore.resetVideoFlowStoreForTests();
+    return;
+  }
+
   const supabase = createSupabaseServerClient();
 
   // Clear tables in correct order
@@ -268,6 +278,8 @@ export function parseProductionQuery(url: string): ProductionQuery {
 }
 
 export async function listProductions(context: VideoFlowRequestContext, query: Partial<ProductionQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listProductions(context, query);
+
   const parsed = ProductionQuerySchema.parse(query);
   const supabaseClient = createSupabaseServerClient();
 
@@ -309,6 +321,8 @@ export async function listProductions(context: VideoFlowRequestContext, query: P
 }
 
 export async function getProduction(context: VideoFlowRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.getProduction(context, id);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -324,6 +338,8 @@ export async function getProduction(context: VideoFlowRequestContext, id: string
 }
 
 export async function createProduction(context: VideoFlowRequestContext, body: unknown) {
+  if (useFixtureStore()) return fixtureStore.createProduction(context, body);
+
   const parsed = CreateProductionBodySchema.parse(body);
   const supabaseClient = createSupabaseServerClient();
 
@@ -355,6 +371,8 @@ export async function createProduction(context: VideoFlowRequestContext, body: u
 }
 
 export async function updateProduction(context: VideoFlowRequestContext, id: string, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.updateProduction(context, id, data);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data: existing, error: fetchError } = await supabaseClient
@@ -393,6 +411,8 @@ export async function updateProduction(context: VideoFlowRequestContext, id: str
 }
 
 export async function updateVetorDA(context: VideoFlowRequestContext, id: string, body: unknown) {
+  if (useFixtureStore()) return fixtureStore.updateVetorDA(context, id, body);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data: production, error: fetchError } = await supabaseClient
@@ -496,6 +516,8 @@ export async function updateVetorDA(context: VideoFlowRequestContext, id: string
 }
 
 export async function advancePipeline(context: VideoFlowRequestContext, productionId: string) {
+  if (useFixtureStore()) return fixtureStore.advancePipeline(context, productionId);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data: production, error: fetchError } = await supabaseClient
@@ -577,6 +599,8 @@ export async function advancePipeline(context: VideoFlowRequestContext, producti
 }
 
 export async function listConcepts(context: VideoFlowRequestContext, query?: Partial<ConceptQuery>) {
+  if (useFixtureStore()) return fixtureStore.listConcepts(context, query);
+
   const supabaseClient = createSupabaseServerClient();
 
   let dbQuery = supabaseClient
@@ -605,6 +629,8 @@ export async function listConcepts(context: VideoFlowRequestContext, query?: Par
 }
 
 export async function getConcept(context: VideoFlowRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.getConcept(context, id);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -620,6 +646,8 @@ export async function getConcept(context: VideoFlowRequestContext, id: string) {
 }
 
 export async function createConcept(context: VideoFlowRequestContext, body: unknown) {
+  if (useFixtureStore()) return fixtureStore.createConcept(context, body);
+
   const parsed = CreateConceptBodySchema.parse(body);
   const supabaseClient = createSupabaseServerClient();
 
@@ -648,6 +676,8 @@ export async function createConcept(context: VideoFlowRequestContext, body: unkn
 }
 
 export async function searchConceptsSimilarity(context: VideoFlowRequestContext, query: string, topK: number = 3) {
+  if (useFixtureStore()) return fixtureStore.searchConceptsSimilarity(context, query, topK);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -675,6 +705,8 @@ export async function searchConceptsSimilarity(context: VideoFlowRequestContext,
 }
 
 export async function approveConcept(context: VideoFlowRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.approveConcept(context, id);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -691,6 +723,8 @@ export async function approveConcept(context: VideoFlowRequestContext, id: strin
 }
 
 export async function listAgents(context: VideoFlowRequestContext) {
+  if (useFixtureStore()) return fixtureStore.listAgents(context);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -706,6 +740,8 @@ export async function listAgents(context: VideoFlowRequestContext) {
 }
 
 export async function listTemplates(context: VideoFlowRequestContext) {
+  if (useFixtureStore()) return fixtureStore.listTemplates(context);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -721,6 +757,8 @@ export async function listTemplates(context: VideoFlowRequestContext) {
 }
 
 export async function getTemplate(context: VideoFlowRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.getTemplate(context, id);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data, error } = await supabaseClient
@@ -736,6 +774,8 @@ export async function getTemplate(context: VideoFlowRequestContext, id: string) 
 }
 
 export async function createProductionFromTemplate(context: VideoFlowRequestContext, templateId: string, nome: string) {
+  if (useFixtureStore()) return fixtureStore.createProductionFromTemplate(context, templateId, nome);
+
   const template = await getTemplate(context, templateId);
   const supabaseClient = createSupabaseServerClient();
 
@@ -777,6 +817,8 @@ export async function createProductionFromTemplate(context: VideoFlowRequestCont
 }
 
 export async function getVideoFlowDashboardKpis(context: VideoFlowRequestContext): Promise<VideoFlowDashboardKpis> {
+  if (useFixtureStore()) return fixtureStore.getVideoFlowDashboardKpis(context);
+
   const supabaseClient = createSupabaseServerClient();
 
   const { data: productions } = await supabaseClient

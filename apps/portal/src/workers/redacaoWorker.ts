@@ -1,120 +1,169 @@
-import { createClient } from '@supabase/supabase-js';
-import OpenAI from 'openai';
-import dotenv from 'dotenv';
-import path from 'path';
+import { fileURLToPath } from 'node:url';
+import { GET as listRedacaoArtigos } from '../app/api/proxy/redacao/artigos/route';
+import { PATCH as updateRedacaoArtigoEtapa } from '../app/api/proxy/redacao/artigos/[id]/etapa/route';
+import { POST as importRedacaoRss } from '../app/api/proxy/redacao/rss/import/route';
+import type { EtapaArtigo } from '../lib/redacao/types';
 
-dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
+const DEFAULT_IDLE_POLL_MS = 3000;
+const DEFAULT_ERROR_POLL_MS = 5000;
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
-const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY!;
-const OPENROUTER_MODEL = process.env.REDACAO_LLM_MODEL || process.env.OPENROUTER_MODEL || 'google/gemini-3.1-flash-lite';
+const NEXT_ETAPA: Partial<Record<EtapaArtigo, EtapaArtigo>> = {
+  coletado: 'redigido',
+  redigido: 'com_midia',
+  com_midia: 'editado',
+};
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-const openai = new OpenAI({ 
-  baseURL: 'https://openrouter.ai/api/v1',
-  apiKey: OPENROUTER_API_KEY,
-  defaultHeaders: {
-    'HTTP-Referer': 'https://fbrapps.com',
-    'X-Title': 'FBR-Redacao Editor',
+export type RedacaoWorkerBatchOptions = {
+  limit?: number;
+  origin?: string;
+  companyId?: string;
+  userId?: string;
+};
+
+export type RedacaoWorkerBatchResult = {
+  processed: number;
+  results: Array<{ id: string; from: EtapaArtigo; to: EtapaArtigo }>;
+};
+
+export type RedacaoRssWorkerBatchResult = {
+  fontes_processadas: number;
+  artigos_criados: number;
+  duplicados: number;
+  falhas: Array<{ fonte_id?: string; url: string; message: string }>;
+};
+
+export async function runRedacaoWorkerBatch(options: RedacaoWorkerBatchOptions = {}): Promise<RedacaoWorkerBatchResult> {
+  const origin = resolveWorkerOrigin(options.origin);
+  const headers = buildWorkerHeaders(options);
+  const pageSize = Math.max(1, options.limit ?? 5);
+  const pendingEtapas = Object.keys(NEXT_ETAPA).join(',');
+
+  const listResponse = await listRedacaoArtigos(new Request(
+    new URL(`/api/proxy/redacao/artigos?etapa=${pendingEtapas}&page_size=${pageSize}`, origin),
+    { headers },
+  ));
+  const listBody = await readJsonResponse(listResponse) as {
+    artigos?: Array<{ id?: string; etapa?: EtapaArtigo }>;
+  };
+  if (!listResponse.ok) {
+    throw new Error(responseMessage(listBody, `Redacao article batch failed with status ${listResponse.status}`));
   }
-});
 
-async function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  const results: RedacaoWorkerBatchResult['results'] = [];
+  for (const artigo of listBody.artigos ?? []) {
+    if (!artigo.id || !artigo.etapa) continue;
+    const nextEtapa = NEXT_ETAPA[artigo.etapa];
+    if (!nextEtapa) continue;
+
+    const updateResponse = await updateRedacaoArtigoEtapa(
+      new Request(
+        new URL(`/api/proxy/redacao/artigos/${artigo.id}/etapa`, origin),
+        {
+          body: JSON.stringify({ etapa: nextEtapa }),
+          headers,
+          method: 'PATCH',
+        },
+      ),
+      { params: Promise.resolve({ id: artigo.id }) },
+    );
+    const updateBody = await readJsonResponse(updateResponse);
+    if (!updateResponse.ok) {
+      throw new Error(responseMessage(updateBody, `Redacao article ${artigo.id} stage update failed with status ${updateResponse.status}`));
+    }
+    results.push({ id: artigo.id, from: artigo.etapa, to: nextEtapa });
+  }
+
+  return { processed: results.length, results };
 }
 
-async function processJob(job: any) {
-  console.log(`[Redação Worker] Processando Job ${job.id} - ${job.headline}`);
-  
-  await supabase.from('redacao_jobs')
-    .update({ status: 'escrita', updated_at: new Date().toISOString() })
-    .eq('id', job.id);
-
-  try {
-    const prompt = `Você é um Redator Especialista Sênior da Facebrasil.
-Sua missão é escrever um conteúdo longo e de altíssima conversão baseado nas seguintes premissas:
-Tipo de Conteúdo: ${job.content_type}
-Título/Tema Principal: ${job.headline}
-Descrição/Objetivo: ${job.description}
-Público Alvo: ${job.target_audience || 'Geral'}
-Tom de Voz: ${job.tone || 'Profissional'}
-
-Formato de Saída: Forneça sua resposta em JSON válido contendo as seguintes chaves:
-{
-  "title": "O título matador do artigo/material",
-  "body_markdown": "O corpo completo do texto formatado em Markdown com subtítulos, bullet points e CTAs.",
-  "seo_keywords": ["palavra1", "palavra2"],
-  "meta_description": "Resumo de 160 caracteres para SEO"
-}`;
-
-    const completion = await openai.chat.completions.create({
-      model: OPENROUTER_MODEL, 
-      response_format: { type: "json_object" },
-      messages: [
-        { role: 'system', content: 'Responda sempre em JSON válido, no formato requisitado, e mantenha a coesão sem cortar textos longos.' },
-        { role: 'user', content: prompt }
-      ]
-    });
-
-    const firstChoice = completion.choices?.[0];
-    const content = JSON.parse(firstChoice?.message?.content || '{}');
-
-    // Inserindo no Newsroom (redacao_artigos)
-    const { error: insertError } = await supabase.from('redacao_artigos').insert({
-      company_id: job.company_id,
-      job_id: job.id,
-      title: content.title || job.headline,
-      body_markdown: content.body_markdown || 'Erro ao gerar corpo',
-      seo_keywords: content.seo_keywords || [],
-      meta_description: content.meta_description || '',
-      status: 'aguardando_aprovacao'
-    });
-
-    if (insertError) {
-       throw new Error(`Erro ao inserir no banco: ${insertError.message}`);
-    }
-
-    await supabase.from('redacao_jobs')
-      .update({ status: 'pronto', updated_at: new Date().toISOString() })
-      .eq('id', job.id);
-      
-    console.log(`[Redação Worker] Job ${job.id} concluído e enviado para aprovação!`);
-
-  } catch (error: any) {
-    console.error(`[Redação Worker] Erro no Job ${job.id}:`, error);
-    
-    await supabase.from('redacao_jobs')
-      .update({ 
-        status: 'erro', 
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', job.id);
+export async function runRedacaoRssImportBatch(
+  options: RedacaoWorkerBatchOptions & { fonteId?: string; limitPerFonte?: number } = {},
+): Promise<RedacaoRssWorkerBatchResult> {
+  const origin = resolveWorkerOrigin(options.origin);
+  const response = await importRedacaoRss(new Request(
+    new URL('/api/proxy/redacao/rss/import', origin),
+    {
+      body: JSON.stringify({
+        ...(options.fonteId ? { fonte_id: options.fonteId } : {}),
+        ...(options.limitPerFonte ? { limit_per_fonte: options.limitPerFonte } : {}),
+      }),
+      headers: buildWorkerHeaders(options),
+      method: 'POST',
+    },
+  ));
+  const body = await readJsonResponse(response) as { result?: RedacaoRssWorkerBatchResult };
+  if (!response.ok) {
+    throw new Error(responseMessage(body, `Redacao RSS import failed with status ${response.status}`));
   }
+
+  return body.result ?? { fontes_processadas: 0, artigos_criados: 0, duplicados: 0, falhas: [] };
 }
 
-async function startWorker() {
-  console.log('[Redação Worker] Monitorando redacao_jobs na fila...');
-  while (true) {
-    const { data: jobs, error } = await supabase
-      .from('redacao_jobs')
-      .select('*')
-      .eq('status', 'fila')
-      .order('created_at', { ascending: true })
-      .limit(1);
+export async function startRedacaoWorkerLoop(options: RedacaoWorkerBatchOptions & {
+  idlePollMs?: number;
+  errorPollMs?: number;
+  shouldContinue?: () => boolean;
+} = {}) {
+  const idlePollMs = options.idlePollMs ?? DEFAULT_IDLE_POLL_MS;
+  const errorPollMs = options.errorPollMs ?? DEFAULT_ERROR_POLL_MS;
+  const shouldContinue = options.shouldContinue ?? (() => true);
 
-    if (error) {
-      console.error('[Redação Worker] Erro ao buscar jobs:', error);
-      await sleep(5000);
-      continue;
-    }
-
-    if (jobs && jobs.length > 0) {
-      await processJob(jobs[0]);
-    } else {
-      await sleep(3000);
+  while (shouldContinue()) {
+    try {
+      const result = await runRedacaoWorkerBatch(options);
+      if (result.processed === 0) {
+        await sleep(idlePollMs);
+      }
+    } catch (error) {
+      console.error('[FBR-Redacao Worker] Batch failed:', error);
+      await sleep(errorPollMs);
     }
   }
 }
 
-startWorker();
+function buildWorkerHeaders(options: RedacaoWorkerBatchOptions) {
+  const companyId = options.companyId ?? process.env.REDACAO_WORKER_COMPANY_ID;
+  const userId = options.userId ?? process.env.REDACAO_WORKER_USER_ID;
+
+  if (!companyId || !userId) {
+    throw new Error('REDACAO_WORKER_COMPANY_ID and REDACAO_WORKER_USER_ID are required for the Redacao worker context.');
+  }
+
+  return new Headers({
+    'content-type': 'application/json',
+    'x-company-id': companyId,
+    'x-module-source': 'redacao-worker',
+    'x-user-id': userId,
+  });
+}
+
+function resolveWorkerOrigin(origin?: string) {
+  const resolved = origin ?? process.env.REDACAO_WORKER_ORIGIN ?? process.env.APP_URL ?? process.env.NEXTAUTH_URL;
+  if (!resolved) {
+    throw new Error('REDACAO_WORKER_ORIGIN, APP_URL, or NEXTAUTH_URL is required for the Redacao worker route origin.');
+  }
+
+  return resolved;
+}
+
+async function readJsonResponse(response: Response) {
+  return await response.json().catch(() => ({}));
+}
+
+function responseMessage(body: unknown, fallback: string) {
+  if (!body || typeof body !== 'object') return fallback;
+  const value = body as { message?: unknown; code?: unknown };
+  return String(value.message ?? value.code ?? fallback);
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isMainModule() {
+  return Boolean(process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]);
+}
+
+if (isMainModule()) {
+  void startRedacaoWorkerLoop();
+}

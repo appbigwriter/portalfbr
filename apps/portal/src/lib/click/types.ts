@@ -1,5 +1,5 @@
 export const clickStages = ['contato_inicial', 'descoberta', 'proposta', 'negociacao', 'fechamento'] as const;
-export const clickSources = ['fbr_leads', 'manual'] as const;
+export const clickSources = ['fbr_leads', 'fbr_mkt', 'manual'] as const;
 export const clickPriorities = ['baixa', 'media', 'alta'] as const;
 export const clickTaskPriorities = ['baixa', 'media', 'alta', 'urgente'] as const;
 export const clickTaskStatuses = ['open', 'in_progress', 'done', 'canceled'] as const;

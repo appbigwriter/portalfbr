@@ -99,8 +99,8 @@ vi.mock('@/app/api/proxy/click/deals/from-lead/route', () => ({
 
 import { POST } from './route';
 
-function leadsRequest(body: unknown) {
-  return new Request('http://localhost/api/proxy/leads/handoff', {
+function leadsRequest(body: unknown, url = 'https://portal.example/api/proxy/leads/handoff') {
+  return new Request(url, {
     body: JSON.stringify(body),
     headers: {
       'content-type': 'application/json',
@@ -142,7 +142,9 @@ describe('Leads handoff proxy route', () => {
     expect(mocks.postLeadQualifiedToClick).toHaveBeenCalledWith(expect.objectContaining({
       method: 'POST',
     }));
-    const forwarded = await (mocks.postLeadQualifiedToClick.mock.calls[0]?.[0] as Request).json();
+    const forwardedRequest = mocks.postLeadQualifiedToClick.mock.calls[0]?.[0] as Request;
+    expect(forwardedRequest.url).toBe('https://portal.example/api/proxy/click/deals/from-lead');
+    const forwarded = await forwardedRequest.json();
     expect(forwarded).toMatchObject({
       event: 'lead.qualified',
       module_source: 'fbr-leads',

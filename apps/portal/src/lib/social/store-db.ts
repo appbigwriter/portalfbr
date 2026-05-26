@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '../supabase-admin';
 import * as fixtureStore from './store';
+import { resolveDesignSocialWebhookSecret } from '@/lib/design/webhook-secret';
 import type {
   BrandKitCacheEntry,
   BrandKitWebhookPayload,
@@ -20,13 +21,11 @@ import type {
   SocialNetwork,
   SocialTemplate,
   SocialTemplatesQuery,
-  SocialPackagePreview,
   TemplateConfig,
 } from './types';
 import {
   SocialGalleryQuerySchema,
   SocialJobsQuerySchema,
-  SocialJobStatusSchema,
   SocialTemplatesQuerySchema,
   BrandKitWebhookPayloadSchema,
   FormatSpecSchema,
@@ -48,6 +47,17 @@ export class SocialValidationError extends Error {
     super(message);
   }
 }
+
+type DbRow = Record<string, unknown>;
+type TemplateInput = Partial<SocialTemplate> & {
+  network: SocialNetwork;
+  format_slug: string;
+  content_type: string;
+  config?: Partial<TemplateConfig>;
+};
+type JobInput = Partial<SocialJob> & {
+  format_slugs?: string[];
+};
 
 function useFixtureStore() {
   return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
@@ -144,7 +154,7 @@ const formatCatalogSeed: FormatSpec[] = [
   { slug: 'wa-cover', network: 'whatsapp', name: 'Cover', width: 640, height: 360, aspect_ratio: '16:9', safe_zone: { x: 40, y: 30, width: 560, height: 300, note: 'Capa de canal com respiro lateral.' }, typical_use: 'Capa de canal', file_limits: coverLimit },
 ].map((spec) => FormatSpecSchema.parse(spec));
 
-let formatCatalog = clone(formatCatalogSeed);
+const formatCatalog = clone(formatCatalogSeed);
 
 export function listFormatCatalog() {
   return clone(formatCatalog);
@@ -248,7 +258,7 @@ export async function listJobs(context: SocialRequestContext, query: Partial<imp
   const { data: resultData, count, error } = await dbQuery;
   if (error) throw new Error(error.message);
 
-  const items: SocialJob[] = (resultData || []).map((row: any) => ({
+  const items: SocialJob[] = (resultData || []).map((row: DbRow) => ({
     id: row.id,
     company_id: row.company_id,
     product_name: row.product_name,
@@ -267,7 +277,7 @@ export async function listJobs(context: SocialRequestContext, query: Partial<imp
     created_by: row.created_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
-  }));
+  } as SocialJob));
 
   return {
     items,
@@ -286,7 +296,7 @@ export async function getJob(context: SocialRequestContext, id: string) {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('social_jobs').select('*').eq('id', id).eq('company_id', context.companyId).single();
   if (error || !data) throw new SocialValidationError('Job not found.', 404);
-  const row: any = data;
+  const row = data as DbRow;
   return {
     id: row.id,
     company_id: row.company_id,
@@ -313,7 +323,7 @@ export async function createJob(context: SocialRequestContext, data: unknown) {
   if (useFixtureStore()) return fixtureStore.createJob(context, data);
 
   const supabase = createSupabaseServerClient();
-  const input = data as any;
+  const input = data as JobInput;
   const { data: result, error } = await supabase.from('social_jobs').insert({
     company_id: context.companyId,
     product_name: input.product_name,
@@ -347,7 +357,7 @@ export async function updateJobStatus(context: SocialRequestContext, id: string,
   const supabase = createSupabaseServerClient();
   const { data: updated, error } = await supabase.from('social_jobs').update({ status, updated_at: now() }).eq('id', id).eq('company_id', context.companyId).select().single();
   if (error || !updated) throw new SocialValidationError('Job not found.', 404);
-  const row: any = updated;
+  const row = updated as DbRow;
 
   await supabase.from('social_agent_logs').insert({
     company_id: context.companyId,
@@ -403,7 +413,7 @@ export async function listTemplates(context: SocialRequestContext, query: Partia
   const { data, error } = await dbQuery;
   if (error) throw new Error(error.message);
 
-  return (data || []).map((row: any) => ({
+  return (data || []).map((row: DbRow) => ({
     id: row.id,
     company_id: row.company_id,
     brand_kit_id: row.brand_kit_id,
@@ -424,7 +434,7 @@ export async function createTemplate(context: SocialRequestContext, data: unknow
   if (useFixtureStore()) return fixtureStore.createTemplate(context, data);
 
   ensureAdmin(context);
-  const input = data as any;
+  const input = data as TemplateInput;
 
   const supabase = createSupabaseServerClient();
 
@@ -500,11 +510,11 @@ export async function updateTemplate(context: SocialRequestContext, id: string, 
 
   ensureAdmin(context);
   const supabase = createSupabaseServerClient();
-  const input = data as any;
+  const input = data as Partial<SocialTemplate> & { config?: Partial<TemplateConfig> };
 
   const { data: existing, error: findError } = await supabase.from('social_templates').select('*').eq('id', id).eq('company_id', context.companyId).single();
   if (findError || !existing) throw new SocialValidationError('Template not found.', 404);
-  const tmpl = existing!;
+  const tmpl = existing as SocialTemplate;
 
   const { data: versions } = await supabase.from('social_templates').select('version').eq('company_id', context.companyId).eq('network', tmpl.network).eq('format_slug', tmpl.format_slug).eq('content_type', tmpl.content_type).order('version', { ascending: false }).limit(1);
 
@@ -514,18 +524,18 @@ export async function updateTemplate(context: SocialRequestContext, id: string, 
   await supabase.from('social_templates').update({ active: false }).eq('id', id);
 
   const newConfig = {
-    ...existing.config,
+    ...tmpl.config,
     version: nextVersion,
-    layers: input.config?.layers || existing.config.layers,
+    layers: input.config?.layers || tmpl.config.layers,
   };
 
   const { data: created, error } = await supabase.from('social_templates').insert({
     company_id: context.companyId,
-    brand_kit_id: existing.brand_kit_id,
-    name: input.name ?? existing.name,
-    network: existing.network,
-    format_slug: existing.format_slug,
-    content_type: existing.content_type,
+    brand_kit_id: tmpl.brand_kit_id,
+    name: input.name ?? tmpl.name,
+    network: tmpl.network,
+    format_slug: tmpl.format_slug,
+    content_type: tmpl.content_type,
     version: nextVersion,
     active: true,
     config: newConfig,
@@ -597,7 +607,7 @@ export async function listTemplateVersions(context: SocialRequestContext, id: st
 
   if (error) throw new Error(error.message);
 
-  return (data || []).map((row: any) => ({
+  return (data || []).map((row: DbRow) => ({
     id: row.id,
     company_id: row.company_id,
     brand_kit_id: row.brand_kit_id,
@@ -622,21 +632,24 @@ export async function listBrandKits(context: SocialRequestContext) {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('social_brand_kit_cache').select('*').eq('company_id', context.companyId).order('updated_at', { ascending: false });
   if (error) throw new Error(error.message);
-  return (data || []).map((row: any) => ({
+  return (data || []).map((row: DbRow) => {
+    const brandPayload = row.brand_payload as Partial<BrandKitCacheEntry> | undefined;
+    return {
     id: row.id,
     company_id: row.company_id,
     product_name: row.product_name,
     source: row.source,
-    palette: row.brand_payload?.palette ?? {},
-    fonts: row.brand_payload?.fonts ?? {},
-    logos: row.brand_payload?.logos ?? {},
-    guidelines: row.brand_payload?.guidelines ?? [],
-    restrictions: row.brand_payload?.restrictions ?? [],
+    palette: brandPayload?.palette ?? {},
+    fonts: brandPayload?.fonts ?? {},
+    logos: brandPayload?.logos ?? {},
+    guidelines: brandPayload?.guidelines ?? [],
+    restrictions: brandPayload?.restrictions ?? [],
     stale: row.stale,
     stale_reason: row.stale_reason,
     source_updated_at: row.source_updated_at,
     cached_at: row.cached_at,
-  })) as unknown as BrandKitCacheEntry[];
+    } as BrandKitCacheEntry;
+  });
 }
 
 export async function updateBrandKitFromDesign(context: SocialRequestContext, brandKitId: string, data: unknown) {
@@ -673,7 +686,7 @@ export async function listGallery(context: SocialRequestContext, query: Partial<
   const { data, error } = await dbQuery;
   if (error) throw new Error(error.message);
 
-  return (data || []).map((row: any) => ({
+  return (data || []).map((row: DbRow) => ({
     id: row.id,
     job_id: row.job_id,
     company_id: row.company_id,
@@ -767,10 +780,10 @@ export async function generateZipPackage(context: SocialRequestContext, jobId: s
   }
   const { data: artefactsData } = await arteQuery;
 
-  const selectedArtefacts = (artefactsData || []) as any[];
+  const selectedArtefacts = (artefactsData || []) as SocialArte[];
   const manifestFiles = selectedArtefacts
-    .filter((arte: any) => arte.status === 'ready' || arte.status === 'quality_warning')
-    .map((arte: any) => ({
+    .filter((arte) => arte.status === 'ready' || arte.status === 'quality_warning')
+    .map((arte) => ({
       network: arte.network,
       format_slug: arte.format_slug,
       file: `${arte.network}/${arte.file_name}`,
@@ -788,20 +801,49 @@ export async function generateZipPackage(context: SocialRequestContext, jobId: s
     total_size_bytes: manifestFiles.reduce((total, f) => total + f.size_bytes, 0),
   };
 
+  if (manifest.total_files === 0) {
+    throw new SocialValidationError('ZIP package requires at least one approved artefact.', 409);
+  }
+
+  const zipName = `${slugify(job.product_name)}_${now().slice(0, 10)}_${job.target_networks[0]}_social.zip`;
+  const storagePath = `social/${context.companyId}/${job.id}/packages/${zipName}`;
+  const { data: packageRow, error: packageError } = await supabase
+    .from('social_delivery_packages')
+    .insert({
+      company_id: context.companyId,
+      job_id: job.id,
+      zip_name: zipName,
+      manifest_json: manifest,
+      storage_path: storagePath,
+      total_files: manifest.total_files,
+      total_size_bytes: manifest.total_size_bytes,
+    })
+    .select('id, signed_url')
+    .single();
+  if (packageError) throw new Error(packageError.message);
+
   return {
-    zip_name: `${slugify(job.product_name)}_${now().slice(0, 10)}_${job.target_networks[0]}_social.zip`,
+    package_id: String(packageRow.id),
+    zip_name: zipName,
+    storage_path: storagePath,
+    ...(typeof packageRow.signed_url === 'string' && packageRow.signed_url.length > 0 ? { signed_url: packageRow.signed_url } : {}),
     manifest,
   };
 }
 
 // ── Agent Panel ──────────────────────────────────────────────────────────────
 
-export async function getAgentPanel() {
+export async function getAgentPanel(context?: SocialRequestContext) {
   if (useFixtureStore()) return fixtureStore.getAgentPanel();
 
   const supabase = createSupabaseServerClient();
 
-  const { data: logs } = await supabase.from('social_agent_logs').select('*').order('created_at', { ascending: false }).limit(50);
+  let logsQuery = supabase.from('social_agent_logs').select('*').order('created_at', { ascending: false }).limit(50);
+  if (context?.companyId) {
+    logsQuery = logsQuery.eq('company_id', context.companyId);
+  }
+
+  const { data: logs } = await logsQuery;
 
   const slots: SocialAgentSlot[] = [
     { id: 'compositor', name: 'Compositor', role: 'HTML/CSS + render orchestration', cadence: 'sob demanda por job', status: 'gerando', summary: 'Monta HTML final e escolhe render engine primaria/fallback.' },
@@ -809,27 +851,25 @@ export async function getAgentPanel() {
     { id: 'brandsync', name: 'BrandSync', role: 'Cache de brand kits FBR-Design', cadence: 'cron 24h + webhook', status: 'online', summary: 'Mantem logos, paletas e fontes sincronizados sem acesso cross-db.' },
   ];
 
-  const events: SocialAgentEvent[] = (logs || []).map((row: any) => ({
+  const events: SocialAgentEvent[] = (logs || []).map((row: DbRow) => ({
     id: row.id,
     event: row.event_type as SocialAgentEvent['event'],
     message: row.message,
     job_id: row.job_id,
     progress: row.progress,
     occurred_at: row.created_at,
-  }));
+  } as SocialAgentEvent));
 
   return { slots, events };
 }
 
 // ── Webhook ──────────────────────────────────────────────────────────────────
 
-const WEBHOOK_SECRET = 'design-social-secret';
-
-function buildSocialWebhookSignature(payload: string, secret = WEBHOOK_SECRET) {
+function buildSocialWebhookSignature(payload: string, secret = resolveDesignSocialWebhookSecret()) {
   return createHmac('sha256', secret).update(payload).digest('hex');
 }
 
-export function parseAndValidateBrandKitWebhook(body: string, signature: string | null, secret = WEBHOOK_SECRET) {
+export function parseAndValidateBrandKitWebhook(body: string, signature: string | null, secret = resolveDesignSocialWebhookSecret()) {
   if (!signature) throw new SocialValidationError('Missing webhook signature.', 401);
   const expected = buildSocialWebhookSignature(body, secret);
   if (signature !== expected) throw new SocialValidationError('Invalid webhook signature.', 401);

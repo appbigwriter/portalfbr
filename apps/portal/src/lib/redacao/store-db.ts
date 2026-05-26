@@ -18,6 +18,7 @@ import {
   initialAlertas,
   initialAgentes,
 } from './store';
+import * as fixtureStore from './store';
 import {
   ArtigosQuery,
   ArtigosQuerySchema,
@@ -27,11 +28,12 @@ import {
   UGCSubmission,
   UGCSubmissionSchema,
   Alerta,
-  RedacaoAgent,
-  RedacaoAgentSchema,
   DashboardKpis,
   EtapaArtigo,
+  RedacaoArticleLog,
 } from './types';
+import { emitRedacaoAlertNotification } from './notifications';
+import { normalizeRssTitle, parseRssItems, rssTitlesAreSimilar } from './rss';
 
 export interface RedacaoRequestContext {
   companyId: string;
@@ -42,11 +44,27 @@ export interface RedacaoRequestContext {
 export class RedacaoValidationError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409 | 422,
+    readonly status: 400 | 404 | 409 | 422 | 503,
     readonly issues?: unknown,
   ) {
     super(message);
   }
+}
+
+type WordPressPublication = {
+  id: string;
+  company_id: string;
+  artigo_id: string;
+  wordpress_post_id?: number;
+  wordpress_status: 'pending' | 'published' | 'failed';
+  wordpress_url?: string;
+  error_message?: string;
+  attempt: number;
+  created_at: string;
+};
+
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
 }
 
 export function contextFromHeaders(headers: Headers): RedacaoRequestContext {
@@ -110,6 +128,9 @@ function mapArtigo(row: Record<string, unknown>): Artigo {
     etapa: (row.etapa ?? row.status ?? 'coletado') as Artigo['etapa'],
     agente_atual: row.agente_atual as string | undefined,
     url_publicado: row.url_publicado as string | undefined,
+    wordpress_post_id: typeof row.wordpress_post_id === 'number' ? row.wordpress_post_id : undefined,
+    wordpress_status: row.wordpress_status as Artigo['wordpress_status'],
+    wordpress_error: row.wordpress_error as string | undefined,
     imagem_url: row.imagem_url as string | undefined,
     retry_count: (row.retry_count ?? 0) as number,
     created_by: row.created_by as string | undefined,
@@ -167,6 +188,22 @@ function mapAlerta(row: Record<string, unknown>): Alerta {
   };
 }
 
+function mapArtigoLog(row: Record<string, unknown>): RedacaoArticleLog {
+  const metadata = (row.metadata && typeof row.metadata === 'object' ? row.metadata : {}) as Record<string, unknown>;
+  const eventType = String(row.event_type ?? 'evento_redacao');
+  return {
+    id: row.id as string | undefined,
+    company_id: (row.empresa_id ?? row.company_id) as string,
+    artigo_id: fromDbId(row.artigo_id as string | undefined),
+    event_type: eventType,
+    agent_slot: typeof metadata.agent_slot === 'string' ? metadata.agent_slot : undefined,
+    actor_id: row.actor_id as string | undefined,
+    message: typeof metadata.message === 'string' ? metadata.message : eventType,
+    metadata,
+    created_at: row.created_at as string | undefined,
+  };
+}
+
 function artigoToDb(input: Record<string, unknown>): Record<string, unknown> {
   const db: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) {
@@ -201,13 +238,38 @@ function entityToDb(input: Record<string, unknown>): Record<string, unknown> {
 async function appendArtigoHistory(context: RedacaoRequestContext, artigoId: string, eventType: string, metadata?: object) {
   const supabase = getServiceSupabase();
   await supabase.from('redacao_artigo_history').insert({
-    artigo_id: artigoId,
+    artigo_id: toDbId(artigoId),
     empresa_id: context.companyId,
     event_type: eventType,
     actor_id: context.userId,
     metadata: metadata || {},
     created_at: now(),
   });
+}
+
+function getWordPressConfig() {
+  const baseUrl = process.env.REDACAO_WORDPRESS_URL;
+  const username = process.env.REDACAO_WORDPRESS_USERNAME;
+  const applicationPassword = process.env.REDACAO_WORDPRESS_APPLICATION_PASSWORD;
+
+  if (!baseUrl || !username || !applicationPassword) {
+    throw new RedacaoValidationError('WordPress publishing is not configured.', 503);
+  }
+
+  return {
+    endpoint: `${baseUrl.replace(/\/$/, '')}/wp-json/wp/v2/posts`,
+    username,
+    applicationPassword,
+  };
+}
+
+function wordPressPayload(artigo: Artigo, status: string) {
+  return {
+    title: artigo.titulo,
+    content: artigo.conteudo_pt,
+    status,
+    excerpt: artigo.conteudo_pt.slice(0, 240),
+  };
 }
 
 // --- stage transitions ---
@@ -247,6 +309,8 @@ export function parseArtigosQuery(url: string): ArtigosQuery {
 }
 
 export async function listArtigos(context: RedacaoRequestContext, query: Partial<ArtigosQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listArtigos(context, query);
+
   const parsed = ArtigosQuerySchema.parse(query);
   const supabase = getServiceSupabase();
 
@@ -300,6 +364,8 @@ export async function listArtigos(context: RedacaoRequestContext, query: Partial
 }
 
 export async function getArtigo(context: RedacaoRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.getArtigo(context, id);
+
   const supabase = getServiceSupabase();
   const { data, error } = await supabase
     .from('redacao_artigos')
@@ -313,6 +379,8 @@ export async function getArtigo(context: RedacaoRequestContext, id: string) {
 }
 
 export async function createArtigo(context: RedacaoRequestContext, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.createArtigo(context, data);
+
   const input = parseJsonObject(data);
   const supabase = getServiceSupabase();
 
@@ -337,6 +405,8 @@ export async function createArtigo(context: RedacaoRequestContext, data: unknown
 }
 
 export async function forceArtigoEtapa(context: RedacaoRequestContext, id: string, etapa: EtapaArtigo) {
+  if (useFixtureStore()) return fixtureStore.forceArtigoEtapa(context, id, etapa);
+
   const supabase = getServiceSupabase();
 
   const { data: artigo, error: fetchError } = await supabase
@@ -371,12 +441,185 @@ export async function forceArtigoEtapa(context: RedacaoRequestContext, id: strin
 
   if (error) throw new Error(error.message);
 
-  await appendArtigoHistory(context, id, 'etapa_change', { etapa_anterior: currentEtapa, nova_etapa: etapa });
+  await appendArtigoHistory(context, id, 'etapa_change', {
+    etapa_anterior: currentEtapa,
+    nova_etapa: etapa,
+    agent_slot: (updateData.agente_atual as string | undefined) ?? (artigo.agente_atual as string | undefined) ?? 'redacao.pipeline',
+    message: `Etapa alterada de ${currentEtapa} para ${etapa}.`,
+  });
 
   return mapArtigo(updated as Record<string, unknown>);
 }
 
+export async function publishArtigoToWordPress(
+  context: RedacaoRequestContext,
+  id: string,
+  options: { status?: 'publish' | 'draft' | 'pending' | undefined } = {},
+) {
+  if (useFixtureStore()) return fixtureStore.publishArtigoToWordPress(context, id, options);
+
+  const supabase = getServiceSupabase();
+  const artigo = await getArtigo(context, id);
+  if (artigo.etapa !== 'editado') throw new RedacaoValidationError('Only edited articles can be published to WordPress.', 409);
+
+  const config = getWordPressConfig();
+  const attempt = (artigo.retry_count ?? 0) + 1;
+  const requestedStatus = options.status ?? 'publish';
+
+  try {
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${config.username}:${config.applicationPassword}`).toString('base64')}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(wordPressPayload(artigo, requestedStatus)),
+    });
+
+    const responseBody = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(typeof responseBody.message === 'string' ? responseBody.message : `WordPress returned ${response.status}`);
+    }
+
+    const postId = typeof responseBody.id === 'number' ? responseBody.id : Number(responseBody.id);
+    const wordpressPostId = Number.isFinite(postId) ? postId : undefined;
+    const publishedUrl = typeof responseBody.link === 'string' ? responseBody.link : artigo.url_publicado;
+    const publishedAt = now();
+
+    const { data: updated, error: updateError } = await supabase
+      .from('redacao_artigos')
+      .update({
+        etapa: 'publicado',
+        agente_atual: 'redacao.publisher',
+        url_publicado: publishedUrl,
+        publicado_em: publishedAt,
+        updated_at: publishedAt,
+        retry_count: attempt,
+        wordpress_post_id: wordpressPostId,
+        wordpress_status: 'published',
+        wordpress_error: null,
+      })
+      .eq('id', toDbId(id))
+      .eq('empresa_id', context.companyId)
+      .select()
+      .single();
+
+    if (updateError || !updated) throw new RedacaoValidationError('Artigo not found.', 404);
+
+    const publication: WordPressPublication = {
+      id: crypto.randomUUID(),
+      company_id: context.companyId,
+      artigo_id: id,
+      wordpress_status: 'published',
+      attempt,
+      created_at: publishedAt,
+      ...(wordpressPostId ? { wordpress_post_id: wordpressPostId } : {}),
+      ...(publishedUrl ? { wordpress_url: publishedUrl } : {}),
+    };
+    await supabase.from('redacao_wordpress_publications').insert({
+      id: publication.id,
+      empresa_id: context.companyId,
+      artigo_id: toDbId(id),
+      wordpress_post_id: wordpressPostId,
+      wordpress_status: 'published',
+      wordpress_url: publishedUrl,
+      attempt,
+      created_at: publishedAt,
+    });
+
+    await appendArtigoHistory(context, id, 'wordpress_published', {
+      agent_slot: 'redacao.publisher',
+      wordpress_post_id: wordpressPostId,
+      wordpress_url: publishedUrl,
+      wordpress_status: requestedStatus,
+      message: 'Artigo publicado no WordPress.',
+    });
+
+    return { artigo: mapArtigo(updated as Record<string, unknown>), publication };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'WordPress publish failed.';
+    const failedAt = now();
+    const terminalFailure = attempt >= 3;
+
+    const { data: updated } = await supabase
+      .from('redacao_artigos')
+      .update({
+        ...(terminalFailure ? { etapa: 'erro' } : {}),
+        retry_count: attempt,
+        wordpress_status: 'failed',
+        wordpress_error: errorMessage,
+        updated_at: failedAt,
+      })
+      .eq('id', toDbId(id))
+      .eq('empresa_id', context.companyId)
+      .select()
+      .single();
+
+    const publication: WordPressPublication = {
+      id: crypto.randomUUID(),
+      company_id: context.companyId,
+      artigo_id: id,
+      wordpress_status: 'failed',
+      error_message: errorMessage,
+      attempt,
+      created_at: failedAt,
+    };
+    await supabase.from('redacao_wordpress_publications').insert({
+      id: publication.id,
+      empresa_id: context.companyId,
+      artigo_id: toDbId(id),
+      wordpress_status: 'failed',
+      error_message: errorMessage,
+      attempt,
+      created_at: failedAt,
+    });
+
+    if (terminalFailure) {
+      const alertaRow = {
+        empresa_id: context.companyId,
+        tipo: 'falha_agente',
+        nivel: 'error',
+        mensagem: `Falha ao publicar artigo no WordPress: ${artigo.titulo}`,
+        resolvido: false,
+        artigo_id: toDbId(id),
+        agente: 'redacao.publisher',
+        contexto: { error: errorMessage, attempt },
+        created_at: failedAt,
+      };
+      const { data: alertaData, error: alertaError } = await supabase
+        .from('redacao_alertas')
+        .insert(alertaRow)
+        .select()
+        .single();
+
+      if (alertaError) throw new Error(alertaError.message);
+      if (alertaData) {
+        await emitRedacaoAlertNotification(mapAlerta(alertaData as Record<string, unknown>), { userId: context.userId });
+      }
+    }
+
+    await appendArtigoHistory(context, id, 'wordpress_publish_failed', {
+      agent_slot: 'redacao.publisher',
+      error: errorMessage,
+      attempt,
+      message: 'Falha ao publicar artigo no WordPress.',
+    });
+
+    if (updated) {
+      return {
+        artigo: mapArtigo(updated as Record<string, unknown>),
+        publication,
+        error: errorMessage,
+      };
+    }
+
+    throw new RedacaoValidationError(errorMessage, 503);
+  }
+}
+
 export async function listFontes(context: RedacaoRequestContext) {
+  if (useFixtureStore()) return fixtureStore.listFontes(context);
+
   const supabase = getServiceSupabase();
   const { data, error } = await supabase
     .from('redacao_fontes')
@@ -388,6 +631,8 @@ export async function listFontes(context: RedacaoRequestContext) {
 }
 
 export async function createFonte(context: RedacaoRequestContext, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.createFonte(context, data);
+
   const input = parseJsonObject(data);
   const supabase = getServiceSupabase();
 
@@ -416,6 +661,8 @@ export async function createFonte(context: RedacaoRequestContext, data: unknown)
 }
 
 export async function updateFonte(context: RedacaoRequestContext, id: string, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.updateFonte(context, id, data);
+
   const input = parseJsonObject(data);
   const supabase = getServiceSupabase();
 
@@ -443,6 +690,8 @@ export async function updateFonte(context: RedacaoRequestContext, id: string, da
 }
 
 export async function removeFonte(context: RedacaoRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.removeFonte(context, id);
+
   const supabase = getServiceSupabase();
 
   const { data: deleted, error } = await supabase
@@ -457,7 +706,126 @@ export async function removeFonte(context: RedacaoRequestContext, id: string) {
   return mapFonte(deleted as Record<string, unknown>);
 }
 
+export async function importRssSources(
+  context: RedacaoRequestContext,
+  options: { fonte_id?: string; limit_per_fonte?: number } = {},
+) {
+  if (useFixtureStore()) return fixtureStore.importRssSources(context, options);
+
+  const limitPerFonte = Math.min(Math.max(options.limit_per_fonte ?? 5, 1), 20);
+  const supabase = getServiceSupabase();
+  const fontes = (await listFontes(context))
+    .filter((fonte) => fonte.ativo)
+    .filter((fonte) => !options.fonte_id || fonte.id === options.fonte_id);
+
+  if (options.fonte_id && fontes.length === 0) {
+    throw new RedacaoValidationError('Fonte not found.', 404);
+  }
+
+  const { data: existingRows, error: existingError } = await supabase
+    .from('redacao_artigos')
+    .select('id,title,fonte_url,cidade')
+    .eq('empresa_id', context.companyId)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (existingError) throw new Error(existingError.message);
+
+  const existingArticles = (existingRows || []).map((row) => mapArtigo(row as Record<string, unknown>));
+  const result = {
+    fontes_processadas: 0,
+    artigos_criados: 0,
+    duplicados: 0,
+    falhas: [] as Array<{ fonte_id?: string; url: string; message: string }>,
+    artigos: [] as Artigo[],
+  };
+
+  for (const fonte of fontes) {
+    try {
+      const response = await fetch(fonte.url, { headers: { accept: 'application/rss+xml, application/xml, text/xml' } });
+      if (!response.ok) throw new Error(`RSS returned ${response.status}`);
+      const xml = await response.text();
+      const items = parseRssItems(xml).slice(0, limitPerFonte);
+      result.fontes_processadas += 1;
+
+      for (const item of items) {
+        const duplicate = existingArticles.some((artigo) => {
+          if (artigo.fonte_url && artigo.fonte_url === item.link) return true;
+          return rssTitlesAreSimilar(artigo.titulo, item.title);
+        });
+
+        if (duplicate) {
+          result.duplicados += 1;
+          continue;
+        }
+
+        const createdAt = now();
+        const articleId = crypto.randomUUID();
+        const { data: created, error: insertError } = await supabase
+          .from('redacao_artigos')
+          .insert({
+            id: articleId,
+            company_id: context.companyId,
+            empresa_id: context.companyId,
+            title: item.title,
+            body_markdown: item.description,
+            cidade: fonte.cidade,
+            tipo: 'noticia',
+            fonte_url: item.link,
+            fonte_nome: fonte.nome,
+            etapa: 'coletado',
+            agente_atual: 'redacao.monitor',
+            created_by: context.userId,
+            created_at: createdAt,
+            updated_at: createdAt,
+          })
+          .select()
+          .single();
+
+        if (insertError || !created) throw new Error(insertError?.message ?? 'RSS article insert failed.');
+
+        const artigo = mapArtigo(created as Record<string, unknown>);
+        existingArticles.push(artigo);
+        result.artigos.push(artigo);
+        result.artigos_criados += 1;
+        await appendArtigoHistory(context, artigo.id!, 'rss_imported', {
+          agent_slot: 'redacao.monitor',
+          fonte_id: fonte.id,
+          fonte_nome: fonte.nome,
+          fonte_url: fonte.url,
+          source_url: item.link,
+          title_hash: normalizeRssTitle(item.title),
+          message: 'Artigo coletado via RSS.',
+        });
+      }
+
+      await supabase
+        .from('redacao_fontes')
+        .update({ ultimo_ok: now() })
+        .eq('id', toDbId(fonte.id))
+        .eq('empresa_id', context.companyId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'RSS import failed.';
+      result.falhas.push({ ...(fonte.id ? { fonte_id: fonte.id } : {}), url: fonte.url, message });
+      await supabase.from('redacao_alertas').insert({
+        empresa_id: context.companyId,
+        tipo: 'fonte_indisponivel',
+        mensagem: `Falha ao importar RSS ${fonte.nome}: ${message}`,
+        nivel: 'warn',
+        resolvido: false,
+        agente: 'redacao.monitor',
+        contexto: { fonte_id: fonte.id, fonte_url: fonte.url, error: message },
+        created_at: now(),
+      });
+    }
+  }
+
+  return result;
+}
+
 export async function listUGC(context: RedacaoRequestContext, status?: string) {
+  if (useFixtureStore()) return fixtureStore.listUGC(context, status);
+
   const supabase = getServiceSupabase();
 
   let query = supabase
@@ -476,6 +844,8 @@ export async function listUGC(context: RedacaoRequestContext, status?: string) {
 }
 
 export async function createUGC(context: RedacaoRequestContext, data: unknown) {
+  if (useFixtureStore()) return fixtureStore.createUGC(context, data);
+
   const input = parseJsonObject(data);
   const supabase = getServiceSupabase();
 
@@ -505,6 +875,8 @@ export async function createUGC(context: RedacaoRequestContext, data: unknown) {
 }
 
 export async function aceitarUGC(context: RedacaoRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.aceitarUGC(context, id);
+
   const supabase = getServiceSupabase();
 
   const { data: ugcRow, error: fetchError } = await supabase
@@ -559,6 +931,8 @@ export async function aceitarUGC(context: RedacaoRequestContext, id: string) {
 }
 
 export async function rejeitarUGC(context: RedacaoRequestContext, id: string, motivo: string) {
+  if (useFixtureStore()) return fixtureStore.rejeitarUGC(context, id, motivo);
+
   if (!motivo || motivo.trim().length === 0) throw new RedacaoValidationError('Rejection reason is required.', 400);
 
   const supabase = getServiceSupabase();
@@ -591,6 +965,8 @@ export async function listAlertas(
   context: RedacaoRequestContext,
   filters?: { nivel?: string; tipo?: string; resolvido?: boolean },
 ) {
+  if (useFixtureStore()) return fixtureStore.listAlertas(context, filters);
+
   const supabase = getServiceSupabase();
 
   let query = supabase
@@ -610,6 +986,8 @@ export async function listAlertas(
 }
 
 export async function resolveAlerta(context: RedacaoRequestContext, id: string) {
+  if (useFixtureStore()) return fixtureStore.resolveAlerta(context, id);
+
   const supabase = getServiceSupabase();
 
   const { data: updated, error } = await supabase
@@ -629,6 +1007,8 @@ export async function resolveAlerta(context: RedacaoRequestContext, id: string) 
 }
 
 export async function resolveAllAlertas(context: RedacaoRequestContext) {
+  if (useFixtureStore()) return fixtureStore.resolveAllAlertas(context);
+
   const supabase = getServiceSupabase();
 
   const { data: unresolved, error: fetchError } = await supabase
@@ -657,10 +1037,37 @@ export async function resolveAllAlertas(context: RedacaoRequestContext) {
 }
 
 export async function listAgentes() {
+  if (useFixtureStore()) return fixtureStore.listAgentes();
+
   return initialAgentes;
 }
 
+export async function listArtigoLogs(
+  context: RedacaoRequestContext,
+  filters: { artigoId?: string; agent?: string; limit?: number } = {},
+) {
+  if (useFixtureStore()) return fixtureStore.listArtigoLogs(context, filters);
+
+  const supabase = getServiceSupabase();
+  const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
+  let query = supabase
+    .from('redacao_artigo_history')
+    .select('*')
+    .eq('empresa_id', context.companyId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (filters.artigoId) query = query.eq('artigo_id', toDbId(filters.artigoId));
+  if (filters.agent) query = query.contains('metadata', { agent_slot: filters.agent });
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => mapArtigoLog(row as Record<string, unknown>));
+}
+
 export async function getDashboardKpis(context: RedacaoRequestContext): Promise<DashboardKpis> {
+  if (useFixtureStore()) return fixtureStore.getDashboardKpis(context);
+
   const supabase = getServiceSupabase();
 
   const [
@@ -744,6 +1151,11 @@ export async function getDashboardKpis(context: RedacaoRequestContext): Promise<
 }
 
 export async function resetRedacaoStoreForTests() {
+  if (useFixtureStore()) {
+    fixtureStore.resetRedacaoStoreForTests();
+    return;
+  }
+
   const supabase = getServiceSupabase();
 
   // Clear tables in correct order

@@ -15,6 +15,10 @@ function terminalFailure(attempt: number) {
   return attempt >= 3;
 }
 
+function clickLeadQualifiedRouteUrl(requestUrl: string) {
+  return new URL('/api/proxy/click/deals/from-lead', requestUrl).toString();
+}
+
 export async function POST(request: Request) {
   const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
@@ -24,9 +28,10 @@ export async function POST(request: Request) {
     const retryOptions = typeof body.limit === 'number' ? { limit: body.limit } : {};
     const pending = await listDueLeadHandoffRetriesDb(context, retryOptions);
     const results = [];
+    const clickRouteUrl = clickLeadQualifiedRouteUrl(request.url);
 
     for (const delivery of pending) {
-      const result = await retryLeadHandoffDelivery(context, delivery);
+      const result = await retryLeadHandoffDelivery(context, delivery, clickRouteUrl);
       results.push(result);
     }
 
@@ -42,6 +47,7 @@ export async function POST(request: Request) {
 async function retryLeadHandoffDelivery(
   context: Awaited<ReturnType<typeof contextOrResponse>>,
   delivery: LeadHandoffDelivery,
+  clickRouteUrl: string,
 ) {
   if (context instanceof Response) throw context;
 
@@ -50,7 +56,7 @@ async function retryLeadHandoffDelivery(
 
   try {
     const clickResponse = await postLeadQualifiedToClick(
-      new Request('http://localhost/api/proxy/click/deals/from-lead', {
+      new Request(clickRouteUrl, {
         body: JSON.stringify(payload),
         headers: {
           'content-type': 'application/json',

@@ -2,7 +2,7 @@ import { getIronSession } from 'iron-session';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSessionOptions } from '@fbr/auth';
 import type { SessionData } from '@fbr/auth';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { consumePersistentRateLimit } from '@/lib/persistent-rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase-admin';
 import { loginSchema } from '@/lib/validators/auth';
 
@@ -21,10 +21,13 @@ function getClientIp(request: NextRequest): string {
 }
 
 export async function POST(request: NextRequest) {
-  const rateLimit = checkRateLimit(`auth:${getClientIp(request)}`);
+  const rateLimit = await consumePersistentRateLimit(`auth:login:${getClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 5,
+  });
 
   if (!rateLimit.allowed) {
-    return NextResponse.json({ error: genericError }, { status: 429 });
+    return NextResponse.json({ error: genericError }, { status: rateLimit.unavailable ? 503 : 429 });
   }
 
   let body: unknown;

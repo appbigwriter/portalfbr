@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { createSupabaseServerClient } from '../supabase-admin';
 
 export interface RBACRequestContext {
@@ -122,6 +121,7 @@ export async function deleteUserDb(context: RBACRequestContext, userId: string) 
 }
 
 export async function listRolesDb(context: RBACRequestContext) {
+  void context;
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('roles').select('*').order('nivel', { ascending: false });
 
@@ -130,6 +130,7 @@ export async function listRolesDb(context: RBACRequestContext) {
 }
 
 export async function listPermissionsDb(context: RBACRequestContext) {
+  void context;
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('permissions').select('*').order('modulo');
 

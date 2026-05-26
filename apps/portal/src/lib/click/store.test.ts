@@ -16,6 +16,8 @@ const fakeStorage = vi.hoisted(() => ({
   signedUrls: [] as Array<{ bucket: string; path: string; expiresIn: number }>,
 }));
 
+const consumePersistentRateLimit = vi.hoisted(() => vi.fn());
+
 class FakeQuery {
   private filters: Array<(row: FakeRow) => boolean> = [];
   private containsFilters: Array<(row: FakeRow) => boolean> = [];
@@ -132,6 +134,10 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
+vi.mock('@/lib/persistent-rate-limit', () => ({
+  consumePersistentRateLimit,
+}));
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -188,6 +194,13 @@ describe('Click persistent strategy.exported ingestion', () => {
     fakeDb.click_agents = [];
     fakeStorage.storageUploads = [];
     fakeStorage.signedUrls = [];
+    consumePersistentRateLimit.mockReset();
+    consumePersistentRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 0,
+      resetAt: Date.now() + 30_000,
+      source: 'supabase',
+    });
     process.env.SUPABASE_URL = 'http://supabase.test';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
   });
@@ -207,6 +220,7 @@ describe('Click persistent strategy.exported ingestion', () => {
       user_id: context.userId,
       titulo: 'Estrategia MKT - Plano MKT',
       score: 82,
+      source: 'fbr_mkt',
     });
 
     expect(fakeDb.deal_events).toHaveLength(1);
@@ -882,6 +896,13 @@ describe('Click persistent agent runtime', () => {
     fakeDb.click_agents = [];
     fakeStorage.storageUploads = [];
     fakeStorage.signedUrls = [];
+    consumePersistentRateLimit.mockReset();
+    consumePersistentRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 0,
+      resetAt: Date.now() + 30_000,
+      source: 'supabase',
+    });
     process.env.SUPABASE_URL = 'http://supabase.test';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
   });
@@ -977,6 +998,10 @@ describe('Click persistent agent runtime', () => {
       status: 202,
       body: { accepted: true, agent: expect.objectContaining({ id: 'agent-sdr' }) },
     });
+    expect(consumePersistentRateLimit).toHaveBeenCalledWith(
+      `click:agent-trigger:${context.workspaceId}:${dealId}:agent-sdr`,
+      { windowMs: 30_000, maxRequests: 1 },
+    );
     expect(fakeDb.deal_events).toEqual([
       expect.objectContaining({
         deal_id: dealId,
@@ -984,6 +1009,37 @@ describe('Click persistent agent runtime', () => {
         metadata: expect.objectContaining({ agentId: 'agent-sdr', slot: 'sdr' }),
       }),
     ]);
+  });
+
+  it('fails closed when the Click agent trigger persistent limiter is unavailable', async () => {
+    const dealId = '44444444-4444-4444-8444-444444444444';
+    fakeDb.deals.push({
+      id: dealId,
+      empresa_id: context.workspaceId,
+      user_id: context.userId,
+      titulo: 'Deal com agente',
+      empresa_nome: 'Cliente Agente',
+      estagio: 'contato_inicial',
+      score: 70,
+      source: 'manual',
+      created_at: '2026-05-19T10:00:00.000Z',
+      updated_at: '2026-05-19T10:00:00.000Z',
+    });
+    consumePersistentRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() + 30_000,
+      source: 'supabase',
+      unavailable: true,
+    });
+
+    const result = await triggerAgent(context, dealId, 'agent-sdr');
+
+    expect(result).toMatchObject({
+      status: 503,
+      body: { code: 'RATE_LIMIT_UNAVAILABLE' },
+    });
+    expect(fakeDb.deal_events).toEqual([]);
   });
 
   it('keeps production Click store free from fixture imports', () => {

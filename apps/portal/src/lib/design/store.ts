@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import type { ArvaAgent } from '@fbr/arva-integration';
+import { resolveDesignSocialWebhookSecret } from './webhook-secret';
 import {
   BrandKit,
   BrandKitSchema,
@@ -45,7 +46,6 @@ const CLIENT_AURORA = '22222222-2222-4222-8222-222222222221';
 const CLIENT_NEXUS = '22222222-2222-4222-8222-222222222222';
 const CLIENT_VIVA = '22222222-2222-4222-8222-222222222223';
 const USER_OPERATOR = '33333333-3333-4333-8333-333333333333';
-const WEBHOOK_SECRET = 'design-social-secret';
 
 const formatCatalog: DesignFormat[] = [
   { slug: 'ig-feed-square', name: 'Instagram Feed Quadrado', category: 'social_media', width: 1080, height: 1080, aspect_ratio: '1:1', safe_zone_width: 1000, safe_zone_height: 1000, usage: 'Post de feed' },
@@ -922,7 +922,7 @@ export function previewBrandKitWebhook(context: DesignRequestContext, brandKitId
 
   return {
     event: 'brand_kit.updated',
-    signature: createHmac('sha256', WEBHOOK_SECRET).update(JSON.stringify(body)).digest('hex'),
+    signature: createHmac('sha256', resolveDesignSocialWebhookSecret()).update(JSON.stringify(body)).digest('hex'),
     payload,
     body,
   };
@@ -970,8 +970,8 @@ export function exportCreative(context: DesignRequestContext, jobId: string, req
     }
     return {
       format: request.format,
-      url: `https://storage.fbr.com/design/${context.companyId}/exports/${job.id}/${variant.id}.${request.format}`,
-      job_id: job.id,
+      url: `https://storage.fbr.com/design/${context.companyId}/exports/${job.id ?? jobId}/${variant.id}.${request.format}`,
+      job_id: job.id ?? jobId,
     };
   } catch (error) {
     if (error instanceof z.ZodError) throw normalizeZodError(error);

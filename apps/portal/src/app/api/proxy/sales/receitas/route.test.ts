@@ -31,7 +31,6 @@ describe('Sales receitas proxy routes', () => {
   it('delivers payment.received to the configured Finance intake route instead of only returning the payload', async () => {
     const receitas = await import('./route');
     const parceiros = await import('../parceiros/route');
-    const financeRecebimentos = await import('../../finance/recebimentos/route');
     const endpoint = 'http://localhost/api/proxy/finance/recebimentos/sales-intake';
     process.env.SALES_FINANCE_INTAKE_URL = endpoint;
 
@@ -89,9 +88,15 @@ describe('Sales receitas proxy routes', () => {
       body: JSON.stringify({ receita_id: receitaBody.data.id }),
       method: 'POST',
     }));
+    delete process.env.SALES_FINANCE_INTAKE_URL;
+    const skipped = await receitas.POST(request('/api/proxy/sales/receitas?action=forward_finance', {
+      body: JSON.stringify({ receita_id: receitaBody.data.id }),
+      method: 'POST',
+    }));
 
     expect(delivered.status).toBe(200);
     expect(duplicate.status).toBe(200);
+    expect(skipped.status).toBe(200);
 
     const intakeCalls = fetchSpy.mock.calls.filter(call => {
       const url = call[0] instanceof Request ? call[0].url : String(call[0]);
@@ -109,8 +114,40 @@ describe('Sales receitas proxy routes', () => {
 
     const deliveredBody = await delivered.json();
     const duplicateBody = await duplicate.json();
-    expect(deliveredBody.data.delivery).toMatchObject({ status: 'sent', statusCode: 201 });
-    expect(duplicateBody.data.delivery).toMatchObject({ status: 'sent', statusCode: 200 });
+    const skippedBody = await skipped.json();
+    expect(deliveredBody.data.delivery).toMatchObject({
+      status: 'sent',
+      statusCode: 201,
+      attempt: {
+        receita_id: receitaBody.data.id,
+        event_name: 'payment.received',
+        status: 'sent',
+        status_code: 201,
+        endpoint,
+      },
+    });
+    expect(duplicateBody.data.delivery).toMatchObject({
+      status: 'sent',
+      statusCode: 200,
+      attempt: {
+        receita_id: receitaBody.data.id,
+        event_name: 'payment.received',
+        status: 'sent',
+        status_code: 200,
+        endpoint,
+      },
+    });
+    expect(skippedBody.data.delivery).toMatchObject({
+      status: 'skipped',
+      reason: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED',
+      attempt: {
+        receita_id: receitaBody.data.id,
+        event_name: 'payment.received',
+        status: 'skipped',
+        endpoint: null,
+        error_message: 'SALES_FINANCE_INTAKE_URL_NOT_CONFIGURED',
+      },
+    });
     expect(deliveredBody.data.event).toMatchObject({
       event: 'payment.received',
       data: {
@@ -123,16 +160,22 @@ describe('Sales receitas proxy routes', () => {
       },
     });
 
-    const receivables = await financeRecebimentos.GET(request('/api/proxy/finance/recebimentos?parceiro=' + encodeURIComponent(partnerName)));
-    const receivablesBody = await receivables.json();
-    expect(receivablesBody.data).toEqual([
-      expect.objectContaining({
+    expect(deliveredBody.data.delivery.response.data).toMatchObject({
+      created: true,
+      receivable: expect.objectContaining({
         parceiro_id: partnerId,
         partner_name: partnerName,
         amount: 12500,
         statement_ref: '2026-05',
         status: 'pendente',
       }),
-    ]);
+    });
+    expect(duplicateBody.data.delivery.response.data).toMatchObject({
+      created: false,
+      receivable: expect.objectContaining({
+        parceiro_id: partnerId,
+        statement_ref: '2026-05',
+      }),
+    });
   }, 30000);
 });

@@ -90,8 +90,8 @@ vi.mock('@/app/api/proxy/click/deals/from-lead/route', () => ({
 
 import { POST } from './route';
 
-function request(body: unknown = {}) {
-  return new Request('http://localhost/api/proxy/leads/handoff/retries', {
+function request(body: unknown = {}, url = 'https://portal.example/api/proxy/leads/handoff/retries') {
+  return new Request(url, {
     body: JSON.stringify(body),
     headers: {
       'content-type': 'application/json',
@@ -146,7 +146,9 @@ describe('Leads handoff retry route', () => {
       expect.objectContaining({ companyId: mockState.companyId }),
       { limit: 3 },
     );
-    const forwarded = await (mocks.postLeadQualifiedToClick.mock.calls[0]?.[0] as Request).json();
+    const forwardedRequest = mocks.postLeadQualifiedToClick.mock.calls[0]?.[0] as Request;
+    expect(forwardedRequest.url).toBe('https://portal.example/api/proxy/click/deals/from-lead');
+    const forwarded = await forwardedRequest.json();
     expect(forwarded).toEqual(handoffEvent);
     expect(mocks.recordLeadHandoffDeliveryDb).toHaveBeenCalledWith(
       expect.objectContaining({ companyId: mockState.companyId }),

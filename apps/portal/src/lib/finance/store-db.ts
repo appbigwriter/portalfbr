@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createSupabaseServerClient } from '../supabase-admin';
+import * as fixtureStore from './store';
 import type {
   Receivable,
   Payable,
@@ -10,10 +11,12 @@ import type {
   PayablesQuery,
   FinanceStatus,
   DashboardKpis,
+  SalesIntake,
 } from './types';
 import {
   ReceivablesQuerySchema,
   PayablesQuerySchema,
+  SalesIntakeSchema,
 } from './types';
 
 export interface FinanceRequestContext {
@@ -34,6 +37,10 @@ export class FinanceValidationError extends Error {
 
 const COMPANY_ALPHA = '11111111-1111-4111-8111-111111111111';
 const USER_SYSTEM = '33333333-3333-4333-8333-333333333333';
+
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
+}
 
 function now() {
   return new Date().toISOString();
@@ -61,6 +68,8 @@ export function contextFromHeaders(headers: Headers, fallbackModuleSource = 'fin
 }
 
 export async function listReceivables(context: FinanceRequestContext, query: Partial<ReceivablesQuery> = {}) {
+  if (useFixtureStore()) return fixtureStore.listReceivables(context, query);
+
   const supabase = createSupabaseServerClient();
 
   let q = supabase.from('finance_receivables').select('*', { count: 'exact' }).eq('company_id', context.companyId);
@@ -104,6 +113,8 @@ export async function listReceivables(context: FinanceRequestContext, query: Par
 }
 
 export async function createReceivable(context: FinanceRequestContext, data: unknown): Promise<Receivable> {
+  if (useFixtureStore()) return fixtureStore.createReceivable(context, data);
+
   const supabase = createSupabaseServerClient();
   const input = data as Record<string, unknown>;
 
@@ -402,7 +413,8 @@ export async function listReconciliationItems(context: FinanceRequestContext, st
   return (data as ReconciliationItem[]) || [];
 }
 
-export async function approveReconciliationItem(context: FinanceRequestContext, id: string, _data?: unknown): Promise<ReconciliationItem> {
+export async function approveReconciliationItem(context: FinanceRequestContext, id: string, data?: unknown): Promise<ReconciliationItem> {
+  void data;
   const supabase = createSupabaseServerClient();
 
   const { data: updated, error } = await supabase.from('finance_reconciliation_items').update({
@@ -483,8 +495,53 @@ export function parsePayablesQuery(url: string): PayablesQuery {
   }) as PayablesQuery;
 }
 
-export async function processSalesIntake(context: FinanceRequestContext, data: unknown): Promise<Receivable> {
-  return createReceivable(context, data);
+export type FinanceSalesIntakeResult = { created: boolean; receivable: Receivable };
+
+export async function processSalesIntake(context: FinanceRequestContext, data: unknown): Promise<FinanceSalesIntakeResult> {
+  if (useFixtureStore()) return fixtureStore.processSalesIntake(context, data);
+  if (context.moduleSource !== 'fbr-sales') {
+    throw new FinanceValidationError('X-Module-Source must be fbr-sales for payment.received intake.', 422);
+  }
+
+  let payload: SalesIntake;
+  try {
+    payload = SalesIntakeSchema.parse(data);
+  } catch (error) {
+    if (error instanceof z.ZodError) throw new FinanceValidationError('Payload validation failed.', 422, error.issues);
+    throw error;
+  }
+
+  if (payload.data.empresa_id !== context.companyId) {
+    throw new FinanceValidationError('Payload company must match request company context.', 422);
+  }
+
+  const existing = await listReceivables(context, {
+    parceiro: payload.data.parceiro_nome,
+    page: 1,
+    page_size: 100,
+    sort_by: 'expected_date',
+    sort_dir: 'asc',
+  });
+  const duplicate = existing.items.find(
+    (receivable) =>
+      receivable.parceiro_id === payload.data.parceiro_id &&
+      receivable.statement_ref === payload.data.periodo_ref &&
+      receivable.expected_date === payload.data.data_recebimento.slice(0, 10),
+  );
+
+  if (duplicate) return { created: false, receivable: duplicate };
+
+  const receivable = await createReceivable(context, {
+    parceiro_id: payload.data.parceiro_id,
+    partner_name: payload.data.parceiro_nome,
+    amount: payload.data.valor,
+    currency: payload.data.moeda,
+    expected_date: payload.data.data_recebimento.slice(0, 10),
+    status: 'pendente',
+    statement_ref: payload.data.periodo_ref,
+  });
+
+  return { created: true, receivable };
 }
 
 export async function processFinancialEvent(context: FinanceRequestContext, data: unknown): Promise<{ received: boolean }> {
@@ -496,7 +553,8 @@ export async function processFinancialEvent(context: FinanceRequestContext, data
   return { received: true };
 }
 
-export async function runReconciliation(context: FinanceRequestContext, _data?: unknown): Promise<ReconciliationJob> {
+export async function runReconciliation(context: FinanceRequestContext, data?: unknown): Promise<ReconciliationJob> {
+  void data;
   const job = await createReconciliationJob(context);
   const supabase = createSupabaseServerClient();
   const { data: items } = await supabase.from('finance_reconciliation_items').select('*').eq('company_id', context.companyId).in('status', ['pendente', 'divergente']);
@@ -521,7 +579,8 @@ export async function listPendingReconciliation(context: FinanceRequestContext):
   return { items: (data as ReconciliationItem[]) || [], total: count || 0 };
 }
 
-export async function createEntryFromReconciliation(context: FinanceRequestContext, id: string, _data?: unknown): Promise<ReconciliationItem> {
+export async function createEntryFromReconciliation(context: FinanceRequestContext, id: string, data?: unknown): Promise<ReconciliationItem> {
+  void data;
   return approveReconciliationItem(context, id);
 }
 

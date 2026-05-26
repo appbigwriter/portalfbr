@@ -44,9 +44,8 @@ type ClickDeliveryJobPayload = {
 
 export async function POST(request: Request) {
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET || 'dev-secret'}` && process.env.NODE_ENV !== 'development') {
-    return Response.json({ message: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = validateWorkerAuth(authHeader);
+  if (authError) return authError;
 
   try {
     const supabase = createSupabaseServerClient();
@@ -126,6 +125,24 @@ export async function POST(request: Request) {
   } catch (error) {
     return jsonError(error);
   }
+}
+
+function validateWorkerAuth(authHeader: string | null): Response | null {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  if (!cronSecret && !isDevelopment) {
+    return withSecurityHeaders(Response.json({
+      code: 'MKT_WORKER_SECRET_NOT_CONFIGURED',
+      message: 'CRON_SECRET is required to run the MKT worker outside development.',
+    }, { status: 503 }));
+  }
+
+  if (!isDevelopment && authHeader !== `Bearer ${cronSecret}`) {
+    return withSecurityHeaders(Response.json({ message: 'Unauthorized' }, { status: 401 }));
+  }
+
+  return null;
 }
 
 async function claimPendingJobForProcessing(job: MktProcessingJob): Promise<boolean> {

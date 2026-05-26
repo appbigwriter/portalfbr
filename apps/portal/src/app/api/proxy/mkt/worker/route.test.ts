@@ -310,9 +310,34 @@ describe('MKT worker export bridge contract', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     delete process.env.CRON_SECRET;
     delete process.env.MKT_CLICK_BRIDGE_URL;
     vi.restoreAllMocks();
+  });
+
+  it('fails closed without CRON_SECRET outside development before selecting jobs', async () => {
+    delete process.env.CRON_SECRET;
+    vi.stubEnv('NODE_ENV', 'production');
+
+    const worker = await import('./route');
+    const response = await worker.POST(
+      new Request('http://localhost/api/proxy/mkt/worker', {
+        method: 'POST',
+        headers: { authorization: 'Bearer dev-secret' },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(body).toEqual({
+      code: 'MKT_WORKER_SECRET_NOT_CONFIGURED',
+      message: 'CRON_SECRET is required to run the MKT worker outside development.',
+    });
+    expect(mocks.selects).toEqual([]);
+    expect(mocks.updates).toEqual([]);
+    expect(mocks.uploads).toEqual([]);
   });
 
   it('processes a real export job and emits strategy.exported to Click instead of skipping the bridge', async () => {

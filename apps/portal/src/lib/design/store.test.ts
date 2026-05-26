@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   approveCreativeForCampaign,
@@ -15,7 +16,10 @@ const ids = getDesignTestCompanyIds();
 const context = { companyId: ids.alpha, userId: ids.user, moduleSource: 'fbr-portal' };
 
 describe('design store', () => {
-  beforeEach(() => resetDesignStoreForTests());
+  beforeEach(() => {
+    delete process.env.DESIGN_SOCIAL_WEBHOOK_SECRET;
+    resetDesignStoreForTests();
+  });
 
   it('exposes the full format catalog and snapshot payload', () => {
     const snapshot = getDesignModuleSnapshot(context);
@@ -36,10 +40,13 @@ describe('design store', () => {
   });
 
   it('creates signed Social webhook previews and enforces brand kit validation', () => {
+    process.env.DESIGN_SOCIAL_WEBHOOK_SECRET = 'configured-design-social-secret';
     const webhook = previewBrandKitWebhook(context, 'dddddddd-dddd-4ddd-8ddd-dddddddddd01');
 
     expect(webhook.event).toBe('brand_kit.updated');
-    expect(webhook.signature).toHaveLength(64);
+    expect(webhook.signature).toBe(
+      createHmac('sha256', 'configured-design-social-secret').update(JSON.stringify(webhook.body)).digest('hex'),
+    );
 
     expect(() =>
       createBrandKit(context, {

@@ -1,95 +1,143 @@
-import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
-import path from 'path';
+import { fileURLToPath } from 'node:url';
+import { GET as listSocialJobs } from '../app/api/proxy/social/jobs/route';
+import { PATCH as updateSocialJobStatus } from '../app/api/proxy/social/jobs/[id]/route';
+import type { SocialJobStatus } from '../lib/social/types';
 
-dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
+const DEFAULT_IDLE_POLL_MS = 3000;
+const DEFAULT_ERROR_POLL_MS = 5000;
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY!;
+const NEXT_STATUS: Partial<Record<SocialJobStatus, SocialJobStatus>> = {
+  fila: 'brand_kit',
+  brand_kit: 'templates',
+  templates: 'assets',
+  assets: 'composicao',
+  composicao: 'render',
+  render: 'quality_check',
+  quality_check: 'storage',
+  storage: 'revisao',
+};
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+export type SocialWorkerBatchOptions = {
+  limit?: number;
+  origin?: string;
+  companyId?: string;
+  userId?: string;
+};
 
-async function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+export type SocialWorkerBatchResult = {
+  processed: number;
+  results: Array<{ id: string; from: SocialJobStatus; to: SocialJobStatus }>;
+};
+
+export async function runSocialWorkerBatch(options: SocialWorkerBatchOptions = {}): Promise<SocialWorkerBatchResult> {
+  const origin = resolveWorkerOrigin(options.origin);
+  const headers = buildWorkerHeaders(options);
+  const pageSize = Math.max(1, options.limit ?? 5);
+  const pendingStatuses = Object.keys(NEXT_STATUS).join(',');
+
+  const listResponse = await listSocialJobs(new Request(
+    new URL(`/api/proxy/social/jobs?status=${pendingStatuses}&page_size=${pageSize}`, origin),
+    { headers },
+  ));
+  const listBody = await readJsonResponse(listResponse) as {
+    jobs?: Array<{ id?: string; status?: SocialJobStatus }>;
+  };
+  if (!listResponse.ok) {
+    throw new Error(responseMessage(listBody, `Social job batch failed with status ${listResponse.status}`));
+  }
+
+  const results: SocialWorkerBatchResult['results'] = [];
+  for (const job of listBody.jobs ?? []) {
+    if (!job.id || !job.status) continue;
+    const nextStatus = NEXT_STATUS[job.status];
+    if (!nextStatus) continue;
+
+    const updateResponse = await updateSocialJobStatus(
+      new Request(
+        new URL(`/api/proxy/social/jobs/${job.id}`, origin),
+        {
+          body: JSON.stringify({ status: nextStatus }),
+          headers,
+          method: 'PATCH',
+        },
+      ),
+      { params: Promise.resolve({ id: job.id }) },
+    );
+    const updateBody = await readJsonResponse(updateResponse);
+    if (!updateResponse.ok) {
+      throw new Error(responseMessage(updateBody, `Social job ${job.id} status update failed with status ${updateResponse.status}`));
+    }
+    results.push({ id: job.id, from: job.status, to: nextStatus });
+  }
+
+  return { processed: results.length, results };
 }
 
-async function processJob(job: any) {
-  console.log(`[Social Worker] Processando Job ${job.id} - ${job.headline}`);
-  
-  // Mudar para composicao
-  await supabase.from('social_jobs').update({ status: 'composicao', updated_at: new Date().toISOString() }).eq('id', job.id);
-  await sleep(1000);
+export async function startSocialWorkerLoop(options: SocialWorkerBatchOptions & {
+  idlePollMs?: number;
+  errorPollMs?: number;
+  shouldContinue?: () => boolean;
+} = {}) {
+  const idlePollMs = options.idlePollMs ?? DEFAULT_IDLE_POLL_MS;
+  const errorPollMs = options.errorPollMs ?? DEFAULT_ERROR_POLL_MS;
+  const shouldContinue = options.shouldContinue ?? (() => true);
 
-  // Mudar para render
-  await supabase.from('social_jobs').update({ status: 'render', updated_at: new Date().toISOString() }).eq('id', job.id);
-  await sleep(1500);
-
-  try {
-    const formats = job.requested_formats || [];
-    const networks = job.target_networks || [];
-
-    // Gerar uma arte para cada formato
-    for (const format of formats) {
-      const network = networks[0] || 'instagram'; // Fallback se array nao alinhar
-      
-      const { error: arteError } = await supabase.from('social_artes').insert({
-        company_id: job.company_id,
-        job_id: job.id,
-        template_id: '00000000-0000-0000-0000-000000000000', // Template Dummy
-        network: network,
-        format_slug: format,
-        version: 1,
-        status: 'ready',
-        ext: 'jpg',
-        width: 1080,
-        height: 1080, // Simplificação
-        size_bytes: 500000,
-        file_name: `${format}_generated.jpg`,
-        file_path: `social/${job.company_id}/${job.id}/${format}_generated.jpg`,
-        preview_url: `https://via.placeholder.com/1080x1080?text=${encodeURIComponent(job.headline)}`,
-        device_mockup: 'Mockup Genérico'
-      });
-
-      if (arteError) {
-        console.error(`[Social Worker] Erro ao inserir arte ${format}:`, arteError);
+  while (shouldContinue()) {
+    try {
+      const result = await runSocialWorkerBatch(options);
+      if (result.processed === 0) {
+        await sleep(idlePollMs);
       }
-    }
-
-    console.log(`[Social Worker] Rendering concluído para Job ${job.id}. Movendo para pronta.`);
-    
-    // Mudar para pronta
-    await supabase.from('social_jobs')
-      .update({ status: 'pronta', queue_position: 0, eta_minutes: 0, updated_at: new Date().toISOString() })
-      .eq('id', job.id);
-
-  } catch (error: any) {
-    console.error(`[Social Worker] Erro no Job ${job.id}:`, error);
-    await supabase.from('social_jobs').update({ status: 'erro', updated_at: new Date().toISOString() }).eq('id', job.id);
-  }
-}
-
-async function startWorker() {
-  console.log('[Social Worker] Monitorando social_jobs na fila...');
-  while (true) {
-    const { data: jobs, error } = await supabase
-      .from('social_jobs')
-      .select('*')
-      .eq('status', 'fila')
-      .order('created_at', { ascending: true })
-      .limit(1);
-
-    if (error) {
-      console.error('[Social Worker] Erro ao buscar jobs:', error);
-      await sleep(5000);
-      continue;
-    }
-
-    if (jobs && jobs.length > 0) {
-      await processJob(jobs[0]);
-    } else {
-      await sleep(3000);
+    } catch (error) {
+      console.error('[FBR-Social Worker] Batch failed:', error);
+      await sleep(errorPollMs);
     }
   }
 }
 
-startWorker();
+function buildWorkerHeaders(options: SocialWorkerBatchOptions) {
+  const companyId = options.companyId ?? process.env.SOCIAL_WORKER_COMPANY_ID;
+  const userId = options.userId ?? process.env.SOCIAL_WORKER_USER_ID;
+
+  if (!companyId || !userId) {
+    throw new Error('SOCIAL_WORKER_COMPANY_ID and SOCIAL_WORKER_USER_ID are required for the Social worker context.');
+  }
+
+  return new Headers({
+    'content-type': 'application/json',
+    'x-company-id': companyId,
+    'x-module-source': 'social-worker',
+    'x-user-id': userId,
+  });
+}
+
+function resolveWorkerOrigin(origin?: string) {
+  const resolved = origin ?? process.env.SOCIAL_WORKER_ORIGIN ?? process.env.APP_URL ?? process.env.NEXTAUTH_URL;
+  if (!resolved) {
+    throw new Error('SOCIAL_WORKER_ORIGIN, APP_URL, or NEXTAUTH_URL is required for the Social worker route origin.');
+  }
+
+  return resolved;
+}
+
+async function readJsonResponse(response: Response) {
+  return await response.json().catch(() => ({}));
+}
+
+function responseMessage(body: unknown, fallback: string) {
+  if (!body || typeof body !== 'object') return fallback;
+  const value = body as { message?: unknown; code?: unknown };
+  return String(value.message ?? value.code ?? fallback);
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isMainModule() {
+  return Boolean(process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]);
+}
+
+if (isMainModule()) {
+  void startSocialWorkerLoop();
+}

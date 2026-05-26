@@ -223,7 +223,10 @@ export const PackageManifestSchema = z.object({
 export type PackageManifest = z.infer<typeof PackageManifestSchema>;
 
 export const SocialPackagePreviewSchema = z.object({
+  package_id: z.string().uuid().optional(),
   zip_name: z.string().min(1),
+  storage_path: z.string().min(1),
+  signed_url: z.string().url().optional(),
   manifest: PackageManifestSchema,
 });
 export type SocialPackagePreview = z.infer<typeof SocialPackagePreviewSchema>;

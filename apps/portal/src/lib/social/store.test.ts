@@ -40,6 +40,7 @@ describe('social store', () => {
     const zip = generateZipPackage(context, 'ccccccc3-cccc-4ccc-8ccc-ccccccccccc3');
 
     expect(zip.zip_name).toContain('portal-premium');
+    expect(zip.storage_path).toBe(`social/${ids.alpha}/ccccccc3-cccc-4ccc-8ccc-ccccccccccc3/packages/${zip.zip_name}`);
     expect(zip.manifest.total_files).toBe(3);
     expect(zip.manifest.files[0]?.file).toMatch(/^[a-z_]+\/.+_v1\.(png|jpg)$/);
     expect(zip.manifest.total_size_bytes).toBeGreaterThan(0);

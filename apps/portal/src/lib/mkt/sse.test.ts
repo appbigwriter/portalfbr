@@ -116,6 +116,7 @@ describe('MKT SSE fallbacks', () => {
     const output = decoder.decode(value);
 
     expect(output).toContain('retry: 5000');
+    expect(output).toContain('id: 2026-05-13T10:05:00.000Z');
     expect(output).toContain('"stage":"geracao"');
     expect(output).toContain('"progress":80');
   });
@@ -177,6 +178,7 @@ describe('MKT SSE fallbacks', () => {
     await reader.cancel();
 
     const output = decoder.decode(live.value);
+    expect(output).toContain('id: 2026-05-13T10:05:00.000Z');
     expect(output).toContain('"progress":65');
     expect(output).toContain('Live transient update');
   });
@@ -210,8 +212,51 @@ describe('MKT SSE fallbacks', () => {
     await reader.cancel();
 
     const output = decoder.decode(polled.value);
+    expect(output).toContain('id: 2026-05-13T10:15:00.000Z');
     expect(output).toContain('"stage":"geracao"');
     expect(output).toContain('"progress":95');
     expect(output).toContain('FBR-Click');
+  });
+
+  it('does not overlap persisted SSE polls when storage is slower than the polling interval', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    let resolvePoll!: (value: MktSseEvent | null) => void;
+    const pendingPoll = new Promise<MktSseEvent | null>((resolve) => {
+      resolvePoll = resolve;
+    });
+
+    const reader = createSseStream('estrategia-persisted-slow-poll', null, {
+      persistedEventProvider: async () => {
+        calls += 1;
+        return pendingPoll;
+      },
+      pollIntervalMs: 1000,
+      heartbeatIntervalMs: 60_000,
+    }).getReader();
+    const decoder = new TextDecoder();
+
+    const first = await reader.read();
+    expect(decoder.decode(first.value)).toBe('retry: 5000\n\n');
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(calls).toBe(1);
+
+    const next = reader.read();
+    resolvePoll({
+      stage: 'geracao',
+      progress: 85,
+      message: 'Gerando outputs operacionais do report.',
+      agent: 'estrategista_bot',
+      timestamp: '2026-05-13T10:20:00.000Z',
+      error: null,
+    });
+
+    const polled = await next;
+    await reader.cancel();
+
+    const output = decoder.decode(polled.value);
+    expect(output).toContain('id: 2026-05-13T10:20:00.000Z');
+    expect(output).toContain('"progress":85');
   });
 });

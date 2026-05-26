@@ -9,6 +9,7 @@ export const MktJobCategorySchema = z.enum([
   'export',
   'fbr_click_delivery',
   'report_outputs',
+  'mir_generation',
 ]);
 export type MktJobCategory = z.infer<typeof MktJobCategorySchema>;
 
@@ -287,6 +288,7 @@ export const MktAgentSlotSchema = z.enum([
   'calendario',
   'exportador',
   'onboarding',
+  'mir',
 ]);
 export type MktAgentSlot = z.infer<typeof MktAgentSlotSchema>;
 
@@ -420,3 +422,130 @@ export const CampaignsQuerySchema = z.object({
   sort_dir: z.enum(['asc', 'desc']).default('desc'),
 });
 export type CampaignsQuery = z.infer<typeof CampaignsQuerySchema>;
+
+// ═══════════════════════════════════════════════════════════════════
+// MIR — Marketing Ingest Report
+// Relatório de direções para fluxo de captação de leads frios
+// alimentando o CRM com ações concretas executáveis
+// ═══════════════════════════════════════════════════════════════════
+
+export const MIREmailAcaoSchema = z.object({
+  nome: z.string(),
+  tipo_sequencia: z.enum(['boas_vindas', 'nurture', 'reativacao', 'promocional', 'lancamento']),
+  trigger: z.string(),
+  qtd_emails: z.number().int().min(1),
+  assuntos_sugeridos: z.array(z.string()),
+  segmento_alvo: z.string(),
+  frequencia: z.string(),
+  objetivo_conversao: z.string(),
+  prioridade: z.enum(['alta', 'media', 'baixa']),
+});
+export type MIREmailAcao = z.infer<typeof MIREmailAcaoSchema>;
+
+export const MIRFacebookLeadSchema = z.object({
+  campanha_nome: z.string(),
+  objetivo: z.enum(['geracao_leads', 'conversao', 'trafego', 'engajamento', 'mensagens']),
+  tipo_formulario: z.enum(['instantaneo', 'redirecionamento', 'messenger']),
+  audiencia: z.object({
+    tipo: z.enum(['lookalike', 'interest', 'custom', 'retargeting']),
+    descricao: z.string(),
+    segmentos: z.array(z.string()),
+  }),
+  campos_formulario: z.array(z.string()),
+  isca_digital: z.string(),
+  budget_diario_sugerido: z.string(),
+  criativos_sugeridos: z.array(z.object({
+    formato: z.enum(['imagem', 'video', 'carrossel', 'stories', 'reels']),
+    descricao: z.string(),
+    cta: z.string(),
+  })),
+  meta_leads_mes: z.number().int(),
+  prioridade: z.enum(['alta', 'media', 'baixa']),
+});
+export type MIRFacebookLead = z.infer<typeof MIRFacebookLeadSchema>;
+
+export const MIRWhatsappCaptacaoSchema = z.object({
+  estrategia: z.string(),
+  tipo_grupo: z.enum(['comunidade', 'grupo_vendas', 'grupo_conteudo', 'lista_transmissao']),
+  nicho_grupo: z.string(),
+  script_abertura: z.string(),
+  script_apresentacao: z.string(),
+  isca_digital_grupo: z.string(),
+  frequencia_conteudo: z.string(),
+  regras_engajamento: z.array(z.string()),
+  meta_membros_mes: z.number().int(),
+  integracao_crm: z.string(),
+  prioridade: z.enum(['alta', 'media', 'baixa']),
+});
+export type MIRWhatsappCaptacao = z.infer<typeof MIRWhatsappCaptacaoSchema>;
+
+export const MIRParceriaSugestaoSchema = z.object({
+  perfil_parceiro: z.string(),
+  tipo_parceria: z.enum(['indicacao', 'co_marketing', 'afiliado', 'conteudo_conjunto', 'evento']),
+  proposito_valor: z.string(),
+  modelo_comissionamento: z.string(),
+  script_outreach: z.string(),
+  canais_contato: z.array(z.string()),
+  meta_parcerias_mes: z.number().int(),
+  beneficio_mutuo: z.string(),
+  prioridade: z.enum(['alta', 'media', 'baixa']),
+});
+export type MIRParceriaSugestao = z.infer<typeof MIRParceriaSugestaoSchema>;
+
+export const MIRTrafegoPagoSchema = z.object({
+  plataforma: z.enum(['google_ads', 'meta_ads', 'linkedin_ads', 'tiktok_ads', 'youtube_ads']),
+  tipo_campanha: z.string(),
+  objetivo: z.string(),
+  segmentacao: z.object({
+    detalhamento: z.string(),
+    palavras_chave: z.array(z.string()).optional(),
+    interesses: z.array(z.string()).optional(),
+    negative_keywords: z.array(z.string()).optional(),
+  }),
+  budget_diario: z.string(),
+  budget_mensal: z.string(),
+  criativos: z.array(z.object({
+    tipo: z.enum(['texto', 'imagem', 'video', 'responsivo']),
+    descricao: z.string(),
+  })),
+  landing_page_sugerida: z.string(),
+  meta_cliques_mes: z.number().int(),
+  meta_cpl: z.string(),
+  prioridade: z.enum(['alta', 'media', 'baixa']),
+});
+export type MIRTrafegoPago = z.infer<typeof MIRTrafegoPagoSchema>;
+
+export const MIRFluxoCaptacaoSchema = z.object({
+  etapa: z.number().int().min(1),
+  nome: z.string(),
+  canal: z.string(),
+  acao: z.string(),
+  ferramenta: z.string(),
+  metrica_sucesso: z.string(),
+  proxima_etapa_trigger: z.string(),
+});
+export type MIRFluxoCaptacao = z.infer<typeof MIRFluxoCaptacaoSchema>;
+
+export const MIRReportSchema = z.object({
+  id: z.string().uuid().optional(),
+  estrategia_id: z.string().uuid(),
+  versao: z.number().int(),
+  resumo_executivo: z.string(),
+  fluxo_captacao: z.array(MIRFluxoCaptacaoSchema),
+  email_acoes: z.array(MIREmailAcaoSchema),
+  facebook_leads: z.array(MIRFacebookLeadSchema),
+  whatsapp_captacao: z.array(MIRWhatsappCaptacaoSchema),
+  parcerias_sugestoes: z.array(MIRParceriaSugestaoSchema),
+  trafego_pago: z.array(MIRTrafegoPagoSchema),
+  kpis_frio: z.object({
+    meta_leads_frios_mes: z.number().int(),
+    meta_cpl_frio: z.string(),
+    meta_mql_rate: z.string(),
+    meta_parcerias_ativas: z.number().int(),
+    meta_grupos_whatsapp: z.number().int(),
+    budget_total_mensal: z.string(),
+  }),
+  generated_at: z.string().optional(),
+  created_at: z.string().optional(),
+});
+export type MIRReport = z.infer<typeof MIRReportSchema>;

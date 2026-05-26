@@ -170,6 +170,8 @@ describe('MKT chat context', () => {
     expect(prompt).toContain('"total_tarefas":1');
     expect(prompt).toContain('Quick win de autoridade');
     expect(prompt).toContain('Publicar diagnostico executivo');
+    expect(prompt).toContain('"landing_hero":"Diagnostique seu pipeline"');
+    expect(prompt).toContain('"nurture_emails":[{"dia_envio":1,"assunto":"Diagnostico"}');
   });
 
   it('includes recent chat history and proactive inconsistency flags in the model prompt', () => {
@@ -290,6 +292,9 @@ describe('MKT chat context', () => {
     expect(deltaPayloads.join('')).toBe('Primeiro trecho');
     expect(deltaPayloads.slice(0, 9)).toEqual(['P', 'r', 'i', 'm', 'e', 'i', 'r', 'o', ' ']);
     expect(deltaPayloads.every((delta) => delta.length === 1)).toBe(true);
+    expect(output.startsWith('retry: 5000\n\n')).toBe(true);
+    expect(output).toContain('id: chat-1-delta');
+    expect(output).toContain('id: chat-16-done');
     expect(output).toContain('event: done');
   });
 
@@ -312,6 +317,9 @@ describe('MKT chat context', () => {
     expect(output).toContain('event: delta');
     expect(output).toContain('event: error');
     expect(output).toContain('"message":"LLM interrompido"');
+    expect(output.startsWith('retry: 5000\n\n')).toBe(true);
+    expect(output).toContain('id: chat-8-error');
+    expect(output).toContain('id: chat-9-done');
     expect(output.trim().endsWith('event: done\ndata: {}')).toBe(true);
   });
 
@@ -353,6 +361,7 @@ describe('MKT chat context', () => {
     expect(response).toContain('Contexto operacional considerado: diagnostico aprovado, score 82');
     expect(response).toContain('Fonte do briefing: uploads/empresa/viabilidade.pdf; nicho SaaS B2B; budget diagnostico R$ 12.000; timeline diagnostico 30 dias.');
     expect(response).toContain('1 variantes; primeira headline/linkedin para Diagnostico Executivo');
+    expect(response).toContain('Landing principal: Diagnostique seu pipeline; CTA Baixar checklist; nutricao 5 emails.');
     expect(response).toContain('1 itens; primeiro 2026-05-14 linkedin/organico');
     expect(response).toContain('1 tarefas; primeira 0-30d');
     expect(response).toContain('Sugestoes proativas:');
@@ -431,6 +440,7 @@ describe('MKT chat context', () => {
       diagnostico: expect.stringContaining('budget R$ 12.000'),
       estrategia: expect.stringContaining('campanha Diagnostico Executivo (R$ 12.000)'),
       copy: expect.stringContaining('Transforme autoridade em pipeline.'),
+      captacao: expect.stringContaining('landing "Diagnostique seu pipeline" com CTA "Baixar checklist" e 5 emails de nutricao'),
       calendario: expect.stringContaining('Quick win de autoridade'),
       roadmap: expect.stringContaining('Publicar diagnostico executivo'),
     });
@@ -472,7 +482,12 @@ describe('MKT chat context', () => {
         campanhas_cobertas: ['Diagnostico Executivo'],
         tipos: ['headline'],
       }),
-      captacao: expect.objectContaining({ total_lead_magnets: 1, funis: ['topo'] }),
+      captacao: expect.objectContaining({
+        total_lead_magnets: 1,
+        funis: ['topo'],
+        landing_pages: 1,
+        emails_nutricao: 5,
+      }),
       calendario: expect.objectContaining({ total_itens: 1, quick_wins: 1, canais: ['linkedin'] }),
       roadmap: expect.objectContaining({ total_tarefas: 1, fases: ['0-30d'], pendentes: 1 }),
       historico: { turnos_considerados: 1, janela_maxima_turnos: 20 },

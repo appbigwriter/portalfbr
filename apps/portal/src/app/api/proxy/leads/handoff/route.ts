@@ -6,6 +6,10 @@ function nextRetryAt() {
   return new Date(Date.now() + 5 * 60 * 1000).toISOString();
 }
 
+function clickLeadQualifiedRouteUrl(requestUrl: string) {
+  return new URL('/api/proxy/click/deals/from-lead', requestUrl).toString();
+}
+
 export async function POST(request: Request) {
   const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
@@ -20,7 +24,7 @@ export async function POST(request: Request) {
 
     handoff = await handoffToClickDb(context, leadId);
     const clickResponse = await postLeadQualifiedToClick(
-      new Request('http://localhost/api/proxy/click/deals/from-lead', {
+      new Request(clickLeadQualifiedRouteUrl(request.url), {
         body: JSON.stringify(handoff),
         headers: {
           'content-type': 'application/json',

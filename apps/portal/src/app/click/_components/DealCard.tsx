@@ -13,7 +13,9 @@ export function DealCard({ deal, onOpen }: { deal: ClickDeal; onOpen?: (deal: Cl
     >
       <span className="click-deal-card__topline">
         <strong>{deal.companyName}</strong>
-        <span className={`click-source click-source--${deal.source}`}>{deal.source === 'fbr_leads' ? 'FBR-Leads' : 'Manual'}</span>
+        <span className={`click-source click-source--${deal.source}`}>
+          {deal.source === 'fbr_leads' ? 'FBR-Leads' : deal.source === 'fbr_mkt' ? 'FBR-MKT' : 'Manual'}
+        </span>
       </span>
       <span className="click-deal-card__contact">{deal.contactName || deal.contactEmail || 'Contato pendente'}</span>
       <span className="click-deal-card__value">{formatCurrency(deal.valueCents)}</span>
@@ -27,4 +29,3 @@ export function DealCard({ deal, onOpen }: { deal: ClickDeal; onOpen?: (deal: Cl
     </button>
   );
 }
-

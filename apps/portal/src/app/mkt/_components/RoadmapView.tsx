@@ -32,14 +32,14 @@ export function RoadmapView() {
     <main className="mkt-shell fbr-shared-theme">
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link><span>/</span>
-        <Link href="/mkt">MKT</Link><span>/</span>
+        <Link href="/mkt">GE</Link><span>/</span>
         <Link href={`/mkt/estrategias/${id}`}>Estrategia</Link><span>/</span>
         <span>Roadmap</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>Roadmap Operacional</h1>
           <span>{tasks.length} tarefas em 3 fases</span>
         </div>

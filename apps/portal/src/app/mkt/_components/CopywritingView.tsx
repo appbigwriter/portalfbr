@@ -55,14 +55,14 @@ export function CopywritingView() {
     <main className="mkt-shell fbr-shared-theme">
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link><span>/</span>
-        <Link href="/mkt">MKT</Link><span>/</span>
+        <Link href="/mkt">GE</Link><span>/</span>
         <Link href={`/mkt/estrategias/${id}`}>Estrategia</Link><span>/</span>
         <span>Copy</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>Copywriting</h1>
           <span>Headlines, CTAs, body copy e emails por campanha</span>
         </div>

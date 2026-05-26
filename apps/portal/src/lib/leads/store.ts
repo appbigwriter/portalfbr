@@ -10,9 +10,6 @@ import {
   LeadCaptureFonte,
   LeadSourceCaptureRequestSchema,
   LeadSourceRecord,
-  LeadSourceRecordSchema,
-  LeadSourceRun,
-  LeadSourceRunSchema,
   Agent,
   AgentLog,
   Campaign, CampaignSchema,
@@ -42,25 +39,12 @@ export class LeadsValidationError extends Error {
 const COMPANY_ALPHA = '11111111-1111-4111-8111-111111111111';
 const USER_SYSTEM = '33333333-3333-4333-8333-333333333333';
 
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
 function now() {
   return new Date().toISOString();
 }
 
 function today() {
   return now().slice(0, 10);
-}
-
-function slugify(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
 }
 
 function nullable<T>(value: T | undefined): T | null {
@@ -796,17 +780,34 @@ async function resolveUuids(context: LeadsRequestContext) {
   return { userId, companyId };
 }
 
+type LeadDbRow = Partial<Lead> & {
+  empresa_id?: string;
+  user_id?: string;
+};
+
+type IcpDbRow = Partial<ICP> & {
+  empresa_id?: string;
+};
+
+type DomainDbRow = Partial<Domain> & {
+  empresa_id?: string;
+};
+
+type EmpresaScopedModel = {
+  company_id?: string | undefined;
+  [key: string]: unknown;
+};
+
 // Mapper Functions
-function toLeadModel(db: any): Lead {
-  if (!db) return db;
+function toLeadModel(db: LeadDbRow): Lead {
   return {
     ...db,
     company_id: db.empresa_id,
     created_by: db.user_id,
-  };
+  } as Lead;
 }
 
-function toLeadDb(model: any): any {
+function toLeadDb(model: EmpresaScopedModel): Record<string, unknown> {
   if (!model) return model;
   const { company_id, created_by, ...rest } = model;
   const curTime = now();
@@ -825,60 +826,57 @@ function toLeadDb(model: any): any {
   };
 }
 
-function toIcpModel(db: any): ICP {
-  if (!db) return db;
+function toIcpModel(db: IcpDbRow): ICP {
   return {
     ...db,
     company_id: db.empresa_id,
-  };
+  } as ICP;
 }
 
-function toIcpDb(model: any): any {
+function toIcpDb(model: EmpresaScopedModel): Record<string, unknown> {
   if (!model) return model;
-  const { company_id, total_leads, total_sqls, taxa_conversao, ...rest } = model;
+  const { company_id, ...rest } = model;
+  delete rest.total_leads;
+  delete rest.total_sqls;
+  delete rest.taxa_conversao;
   return {
     ...rest,
     empresa_id: company_id,
   };
 }
 
-function toDomainModel(db: any): Domain {
-  if (!db) return db;
+function toDomainModel(db: DomainDbRow): Domain {
   return {
     ...db,
     company_id: db.empresa_id,
-  };
+  } as Domain;
 }
 
-function toDomainDb(model: any): any {
+function toDomainDb(model: EmpresaScopedModel): Record<string, unknown> {
   if (!model) return model;
-  const {
-    company_id,
-    open_rate,
-    spam_complaint_rate,
-    blacklist,
-    spf_ok,
-    dkim_ok,
-    dmarc_ok,
-    total_envios_7d,
-    total_bounces_7d,
-    ...rest
-  } = model;
+  const { company_id, ...rest } = model;
+  delete rest.open_rate;
+  delete rest.spam_complaint_rate;
+  delete rest.blacklist;
+  delete rest.spf_ok;
+  delete rest.dkim_ok;
+  delete rest.dmarc_ok;
+  delete rest.total_envios_7d;
+  delete rest.total_bounces_7d;
   return {
     ...rest,
     empresa_id: company_id,
   };
 }
 
-function toEmailTemplateModel(db: any): EmailTemplate {
-  if (!db) return db;
+function toEmailTemplateModel(db: EmpresaScopedModel): EmailTemplate {
   return {
     ...db,
     company_id: db.empresa_id,
-  };
+  } as EmailTemplate;
 }
 
-function toEmailTemplateDb(model: any): any {
+function toEmailTemplateDb(model: EmpresaScopedModel): Record<string, unknown> {
   if (!model) return model;
   const { company_id, ...rest } = model;
   return {
@@ -887,15 +885,14 @@ function toEmailTemplateDb(model: any): any {
   };
 }
 
-function toEmailCadenciaModel(db: any): EmailCadencia {
-  if (!db) return db;
+function toEmailCadenciaModel(db: EmpresaScopedModel): EmailCadencia {
   return {
     ...db,
     company_id: db.empresa_id,
-  };
+  } as EmailCadencia;
 }
 
-function toEmailCadenciaDb(model: any): any {
+function toEmailCadenciaDb(model: EmpresaScopedModel): Record<string, unknown> {
   if (!model) return model;
   const { company_id, ...rest } = model;
   return {
@@ -1215,8 +1212,8 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
   let leadsCreated = 0;
   let duplicates = 0;
   let failedRecords = 0;
-  const createdLeadsList: any[] = [];
-  const sourceRecordsList: any[] = [];
+  const createdLeadsList: Lead[] = [];
+  const sourceRecordsList: LeadSourceRecord[] = [];
 
   for (const record of validated.records) {
     let sourceKey = '';
@@ -1282,8 +1279,9 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
           if (dbRec) sourceRecordsList.push(dbRec);
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       failedRecords++;
+      const message = err instanceof Error ? err.message : 'Capture normalization failed.';
       try {
         const { data: dbRec } = await supabase.from('leads_source_records').insert({
           empresa_id: companyId,
@@ -1292,11 +1290,13 @@ export async function captureLeadsFromSource(context: LeadsRequestContext, data:
           source_key: sourceKey || `error:${crypto.randomUUID()}`,
           raw_payload: record,
           duplicate_status: 'new',
-          error: err.message || 'Capture normalization failed.',
+          error: message,
           captured_at: now(),
         }).select().single();
         if (dbRec) sourceRecordsList.push(dbRec);
-      } catch {}
+      } catch {
+        // Keep the batch moving even if the failed-record audit write also fails.
+      }
     }
   }
 

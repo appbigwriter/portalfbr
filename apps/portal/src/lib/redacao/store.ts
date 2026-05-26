@@ -10,8 +10,10 @@ import {
   UGCSubmissionSchema,
   Alerta,
   RedacaoAgent,
-  DashboardKpis,
+  RedacaoArticleLog,
 } from './types';
+import { emitRedacaoAlertNotification } from './notifications';
+import { normalizeRssTitle, parseRssItems, rssTitlesAreSimilar } from './rss';
 
 export interface RedacaoRequestContext {
   companyId: string;
@@ -22,12 +24,24 @@ export interface RedacaoRequestContext {
 export class RedacaoValidationError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409 | 422,
+    readonly status: 400 | 404 | 409 | 422 | 503,
     readonly issues?: unknown,
   ) {
     super(message);
   }
 }
+
+type WordPressPublication = {
+  id: string;
+  company_id: string;
+  artigo_id: string;
+  wordpress_post_id?: number;
+  wordpress_status: 'pending' | 'published' | 'failed';
+  wordpress_url?: string;
+  error_message?: string;
+  attempt: number;
+  created_at: string;
+};
 
 const COMPANY_ALPHA = '11111111-1111-4111-8111-111111111111';
 const USER_SYSTEM = '33333333-3333-4333-8333-333333333333';
@@ -40,8 +54,25 @@ function now() {
   return new Date().toISOString();
 }
 
-function today() {
-  return now().slice(0, 10);
+function appendArtigoLog(
+  context: RedacaoRequestContext,
+  artigoId: string,
+  eventType: string,
+  metadata: Record<string, unknown>,
+): RedacaoArticleLog {
+  const log: RedacaoArticleLog = {
+    id: crypto.randomUUID(),
+    company_id: context.companyId,
+    artigo_id: artigoId,
+    event_type: eventType,
+    agent_slot: typeof metadata.agent_slot === 'string' ? metadata.agent_slot : undefined,
+    actor_id: context.userId,
+    message: String(metadata.message ?? eventType),
+    metadata,
+    created_at: now(),
+  };
+  artigoLogs.unshift(log);
+  return log;
 }
 
 function parseJsonObject(input: unknown) {
@@ -487,6 +518,8 @@ let fontes: FonteRSS[] = [];
 let ugcSubmissions: UGCSubmission[] = [];
 let alertas: Alerta[] = [];
 let agentes: RedacaoAgent[] = [];
+let artigoLogs: RedacaoArticleLog[] = [];
+let wordpressPublications: WordPressPublication[] = [];
 
 export function resetRedacaoStoreForTests() {
   artigos = clone(initialArtigos);
@@ -494,6 +527,8 @@ export function resetRedacaoStoreForTests() {
   ugcSubmissions = clone(initialUGC);
   alertas = clone(initialAlertas);
   agentes = clone(initialAgentes);
+  artigoLogs = [];
+  wordpressPublications = [];
 }
 
 resetRedacaoStoreForTests();
@@ -524,50 +559,31 @@ export function parseArtigosQuery(url: string): ArtigosQuery {
   }
 }
 
-import { createSupabaseServerClient } from '../supabase-admin';
-
 export async function listArtigos(context: RedacaoRequestContext, query: Partial<ArtigosQuery> = {}) {
   const parsed = ArtigosQuerySchema.parse(query);
-  const supabase = createSupabaseServerClient();
-  
-  let dbQuery = supabase.from('redacao_artigos').select('*').eq('company_id', context.companyId);
+  const filtered = artigos
+    .filter((artigo) => artigo.company_id === context.companyId)
+    .filter((artigo) => !parsed.busca || artigo.titulo.toLowerCase().includes(parsed.busca.toLowerCase()))
+    .filter((artigo) => !parsed.etapa || parsed.etapa.includes(artigo.etapa))
+    .filter((artigo) => !parsed.cidade || artigo.cidade === parsed.cidade)
+    .filter((artigo) => !parsed.tipo || parsed.tipo.includes(artigo.tipo));
 
-  if (parsed.busca) {
-    dbQuery = dbQuery.ilike('title', `%${parsed.busca}%`);
-  }
-  if (parsed.etapa && parsed.etapa.length > 0) {
-    dbQuery = dbQuery.in('status', parsed.etapa);
-  }
-  // Not supporting 'cidade' e 'tipo' as they are legacy fields not in redacao_artigos
-  
+  const ordered = [...filtered].sort((left, right) => {
+    const leftValue = String(left[parsed.sort_by] ?? '');
+    const rightValue = String(right[parsed.sort_by] ?? '');
+    return parsed.sort_dir === 'asc' ? leftValue.localeCompare(rightValue) : rightValue.localeCompare(leftValue);
+  });
+
   const start = (parsed.page - 1) * parsed.page_size;
-  dbQuery = dbQuery.range(start, start + parsed.page_size - 1);
-
-  const { data: resultData, count } = await dbQuery;
-
-  // Convert schema if needed to match frontend
-  const items = (resultData || []).map(row => ({
-    id: row.id,
-    company_id: row.company_id,
-    titulo: row.title,
-    conteudo_pt: row.body_markdown,
-    cidade: 'Geral',
-    tipo: 'artigo',
-    fonte_nome: 'FBR-Redação IA',
-    fonte_url: '',
-    etapa: row.status === 'rascunho' ? 'coletado' : row.status === 'aguardando_aprovacao' ? 'redigido' : 'publicado',
-    agente_atual: 'redacao.editor',
-    created_at: row.created_at,
-    updated_at: row.updated_at
-  }));
+  const items = ordered.slice(start, start + parsed.page_size);
 
   return {
-    items,
+    items: clone(items),
     pagination: {
       page: parsed.page,
       page_size: parsed.page_size,
-      total: count || items.length,
-      total_pages: Math.ceil((count || items.length) / parsed.page_size) || 1,
+      total: filtered.length,
+      total_pages: Math.ceil(filtered.length / parsed.page_size) || 1,
     },
   };
 }
@@ -579,27 +595,21 @@ export function getArtigo(context: RedacaoRequestContext, id: string) {
 }
 
 export async function createArtigo(context: RedacaoRequestContext, data: unknown) {
-  const supabase = createSupabaseServerClient();
-  const input = parseJsonObject(data) as any;
+  const input = parseJsonObject(data);
   try {
-    const { data: result, error } = await supabase.from('redacao_artigos').insert({
+    const artigo = ArtigoSchema.parse({
+      ...input,
+      id: crypto.randomUUID(),
       company_id: context.companyId,
-      title: input.titulo,
-      body_markdown: input.conteudo_pt,
-      status: 'rascunho'
-    }).select().single();
-    
-    if (error) throw new Error(error.message);
-    
-    return {
-      id: result.id,
-      company_id: result.company_id,
-      titulo: result.title,
-      conteudo_pt: result.body_markdown,
-      etapa: 'coletado',
-      created_at: result.created_at
-    };
+      etapa: (input as { etapa?: string }).etapa ?? 'coletado',
+      created_by: context.userId,
+      created_at: now(),
+      updated_at: now(),
+    });
+    artigos.unshift(artigo);
+    return artigo;
   } catch (error) {
+    if (error instanceof z.ZodError) throw normalizeZodError(error);
     throw error;
   }
 }
@@ -637,11 +647,154 @@ export function forceArtigoEtapa(context: RedacaoRequestContext, id: string, eta
     throw new RedacaoValidationError(`Invalid stage transition from ${artigo.etapa} to ${etapa}.`, 400);
   }
 
+  const etapaAnterior = artigo.etapa;
   artigo.etapa = etapa;
   artigo.updated_at = now();
   artigo.agente_atual = etapa === 'publicado' ? 'redacao.publisher' : artigo.agente_atual;
   artigo.publicado_em = etapa === 'publicado' ? now() : artigo.publicado_em;
+  appendArtigoLog(context, id, 'etapa_change', {
+    etapa_anterior: etapaAnterior,
+    nova_etapa: etapa,
+    agent_slot: artigo.agente_atual ?? 'redacao.pipeline',
+    message: `Etapa alterada de ${etapaAnterior} para ${etapa}.`,
+  });
   return artigo;
+}
+
+function getWordPressConfig() {
+  const baseUrl = process.env.REDACAO_WORDPRESS_URL;
+  const username = process.env.REDACAO_WORDPRESS_USERNAME;
+  const applicationPassword = process.env.REDACAO_WORDPRESS_APPLICATION_PASSWORD;
+
+  if (!baseUrl || !username || !applicationPassword) {
+    throw new RedacaoValidationError('WordPress publishing is not configured.', 503);
+  }
+
+  return {
+    endpoint: `${baseUrl.replace(/\/$/, '')}/wp-json/wp/v2/posts`,
+    username,
+    applicationPassword,
+  };
+}
+
+function wordPressPayload(artigo: Artigo, status: string) {
+  return {
+    title: artigo.titulo,
+    content: artigo.conteudo_pt,
+    status,
+    excerpt: artigo.conteudo_pt.slice(0, 240),
+  };
+}
+
+export async function publishArtigoToWordPress(
+  context: RedacaoRequestContext,
+  id: string,
+  options: { status?: 'publish' | 'draft' | 'pending' | undefined } = {},
+) {
+  const artigo = artigos.find((item) => item.id === id && item.company_id === context.companyId);
+  if (!artigo) throw new RedacaoValidationError('Artigo not found.', 404);
+  if (artigo.etapa !== 'editado') throw new RedacaoValidationError('Only edited articles can be published to WordPress.', 409);
+
+  const config = getWordPressConfig();
+  const attempt = (artigo.retry_count ?? 0) + 1;
+  const requestedStatus = options.status ?? 'publish';
+
+  try {
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${config.username}:${config.applicationPassword}`).toString('base64')}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(wordPressPayload(artigo, requestedStatus)),
+    });
+
+    const responseBody = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(typeof responseBody.message === 'string' ? responseBody.message : `WordPress returned ${response.status}`);
+    }
+
+    const postId = typeof responseBody.id === 'number' ? responseBody.id : Number(responseBody.id);
+    const publishedUrl = typeof responseBody.link === 'string' ? responseBody.link : artigo.url_publicado;
+    const publishedAt = now();
+
+    artigo.etapa = 'publicado';
+    artigo.agente_atual = 'redacao.publisher';
+    artigo.url_publicado = publishedUrl;
+    artigo.publicado_em = publishedAt;
+    artigo.updated_at = publishedAt;
+    artigo.retry_count = attempt;
+    artigo.wordpress_post_id = Number.isFinite(postId) ? postId : undefined;
+    artigo.wordpress_status = 'published';
+    artigo.wordpress_error = undefined;
+
+    const publication: WordPressPublication = {
+      id: crypto.randomUUID(),
+      company_id: context.companyId,
+      artigo_id: id,
+      wordpress_status: 'published',
+      attempt,
+      created_at: publishedAt,
+      ...(artigo.wordpress_post_id ? { wordpress_post_id: artigo.wordpress_post_id } : {}),
+      ...(publishedUrl ? { wordpress_url: publishedUrl } : {}),
+    };
+    wordpressPublications.unshift(publication);
+
+    appendArtigoLog(context, id, 'wordpress_published', {
+      agent_slot: 'redacao.publisher',
+      wordpress_post_id: artigo.wordpress_post_id,
+      wordpress_url: publishedUrl,
+      wordpress_status: requestedStatus,
+      message: 'Artigo publicado no WordPress.',
+    });
+
+    return { artigo, publication };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'WordPress publish failed.';
+    const failedAt = now();
+    artigo.retry_count = attempt;
+    artigo.wordpress_status = 'failed';
+    artigo.wordpress_error = errorMessage;
+    artigo.updated_at = failedAt;
+
+    if (attempt >= 3) {
+      artigo.etapa = 'erro';
+      const alerta: Alerta = {
+        id: crypto.randomUUID(),
+        company_id: context.companyId,
+        tipo: 'falha_agente',
+        nivel: 'error',
+        mensagem: `Falha ao publicar artigo no WordPress: ${artigo.titulo}`,
+        resolvido: false,
+        artigo_id: id,
+        agente: 'redacao.publisher',
+        contexto: { error: errorMessage, attempt },
+        created_at: failedAt,
+      };
+      alertas.unshift(alerta);
+      await emitRedacaoAlertNotification(alerta, { userId: context.userId });
+    }
+
+    const publication: WordPressPublication = {
+      id: crypto.randomUUID(),
+      company_id: context.companyId,
+      artigo_id: id,
+      wordpress_status: 'failed',
+      error_message: errorMessage,
+      attempt,
+      created_at: failedAt,
+    };
+    wordpressPublications.unshift(publication);
+
+    appendArtigoLog(context, id, 'wordpress_publish_failed', {
+      agent_slot: 'redacao.publisher',
+      error: errorMessage,
+      attempt,
+      message: 'Falha ao publicar artigo no WordPress.',
+    });
+
+    throw new RedacaoValidationError(errorMessage, 503);
+  }
 }
 
 export function listFontes(context: RedacaoRequestContext) {
@@ -685,6 +838,98 @@ export function removeFonte(context: RedacaoRequestContext, id: string) {
   if (index === -1) throw new RedacaoValidationError('Fonte not found.', 404);
   const [removed] = fontes.splice(index, 1);
   return removed;
+}
+
+export async function importRssSources(
+  context: RedacaoRequestContext,
+  options: { fonte_id?: string; limit_per_fonte?: number } = {},
+) {
+  const limitPerFonte = Math.min(Math.max(options.limit_per_fonte ?? 5, 1), 20);
+  const selectedFontes = fontes
+    .filter((fonte) => fonte.company_id === context.companyId)
+    .filter((fonte) => fonte.ativo)
+    .filter((fonte) => !options.fonte_id || fonte.id === options.fonte_id);
+
+  if (options.fonte_id && selectedFontes.length === 0) {
+    throw new RedacaoValidationError('Fonte not found.', 404);
+  }
+
+  const result = {
+    fontes_processadas: 0,
+    artigos_criados: 0,
+    duplicados: 0,
+    falhas: [] as Array<{ fonte_id?: string; url: string; message: string }>,
+    artigos: [] as Artigo[],
+  };
+
+  for (const fonte of selectedFontes) {
+    try {
+      const response = await fetch(fonte.url, { headers: { accept: 'application/rss+xml, application/xml, text/xml' } });
+      if (!response.ok) throw new Error(`RSS returned ${response.status}`);
+      const xml = await response.text();
+      const items = parseRssItems(xml).slice(0, limitPerFonte);
+      result.fontes_processadas += 1;
+
+      for (const item of items) {
+        const duplicate = artigos.some((artigo) => {
+          if (artigo.company_id !== context.companyId) return false;
+          if (artigo.fonte_url && artigo.fonte_url === item.link) return true;
+          return rssTitlesAreSimilar(artigo.titulo, item.title);
+        });
+
+        if (duplicate) {
+          result.duplicados += 1;
+          continue;
+        }
+
+        const created = ArtigoSchema.parse({
+          id: crypto.randomUUID(),
+          company_id: context.companyId,
+          titulo: item.title,
+          conteudo_pt: item.description,
+          cidade: fonte.cidade,
+          tipo: 'noticia',
+          fonte_url: item.link,
+          fonte_nome: fonte.nome,
+          etapa: 'coletado',
+          agente_atual: 'redacao.monitor',
+          created_by: context.userId,
+          created_at: now(),
+          updated_at: now(),
+        });
+        artigos.unshift(created);
+        result.artigos.push(created);
+        result.artigos_criados += 1;
+        appendArtigoLog(context, created.id!, 'rss_imported', {
+          agent_slot: 'redacao.monitor',
+          fonte_id: fonte.id,
+          fonte_nome: fonte.nome,
+          fonte_url: fonte.url,
+          source_url: item.link,
+          title_hash: normalizeRssTitle(item.title),
+          message: 'Artigo coletado via RSS.',
+        });
+      }
+
+      fonte.ultimo_ok = now();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'RSS import failed.';
+      result.falhas.push({ ...(fonte.id ? { fonte_id: fonte.id } : {}), url: fonte.url, message });
+      alertas.unshift({
+        id: crypto.randomUUID(),
+        company_id: context.companyId,
+        tipo: 'fonte_indisponivel',
+        mensagem: `Falha ao importar RSS ${fonte.nome}: ${message}`,
+        nivel: 'warn',
+        resolvido: false,
+        agente: 'redacao.monitor',
+        contexto: { fonte_id: fonte.id, fonte_url: fonte.url, error: message },
+        created_at: now(),
+      });
+    }
+  }
+
+  return result;
 }
 
 export function listUGC(context: RedacaoRequestContext, status?: string) {
@@ -786,6 +1031,18 @@ export function listAgentes() {
   return agentes;
 }
 
+export function listArtigoLogs(
+  context: RedacaoRequestContext,
+  filters: { artigoId?: string; agent?: string; limit?: number } = {},
+) {
+  const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
+  return artigoLogs
+    .filter((log) => log.company_id === context.companyId)
+    .filter((log) => !filters.artigoId || log.artigo_id === filters.artigoId)
+    .filter((log) => !filters.agent || log.agent_slot === filters.agent)
+    .slice(0, limit);
+}
+
 export function getDashboardKpis(context: RedacaoRequestContext) {
   const companyArtigos = artigos.filter((a) => a.company_id === context.companyId);
   const companyAlertas = alertas.filter((a) => a.company_id === context.companyId);
@@ -801,22 +1058,28 @@ export function getDashboardKpis(context: RedacaoRequestContext) {
     (a) => a.etapa !== 'publicado' && a.etapa !== 'erro' && a.etapa !== 'reprovado'
   ).length;
 
-  const artigosPorEtapa = companyArtigos.reduce((acc, a) => {
-    acc[a.etapa] = (acc[a.etapa] ?? 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
+  const artigosPorEtapa = Object.entries(
+    companyArtigos.reduce((acc, a) => {
+      acc[a.etapa] = (acc[a.etapa] ?? 0) + 1;
+      return acc;
+    }, {} as Record<string, number>),
+  ).map(([etapa, count]) => ({ etapa, count }));
 
-  const artigosPorCidade = companyArtigos.reduce((acc, a) => {
-    const cidade = a.cidade || 'Geral';
-    acc[cidade] = (acc[cidade] ?? 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
+  const artigosPorCidade = Object.entries(
+    companyArtigos.reduce((acc, a) => {
+      const cidade = a.cidade || 'Geral';
+      acc[cidade] = (acc[cidade] ?? 0) + 1;
+      return acc;
+    }, {} as Record<string, number>),
+  ).map(([cidade, count]) => ({ cidade, count }));
 
-  const artigosPorTipo = companyArtigos.reduce((acc, a) => {
-    const tipo = a.tipo || 'noticia';
-    acc[tipo] = (acc[tipo] ?? 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
+  const artigosPorTipo = Object.entries(
+    companyArtigos.reduce((acc, a) => {
+      const tipo = a.tipo || 'noticia';
+      acc[tipo] = (acc[tipo] ?? 0) + 1;
+      return acc;
+    }, {} as Record<string, number>),
+  ).map(([tipo, count]) => ({ tipo, count }));
 
   const alertasPorNivel = Object.entries(
     companyAlertas.reduce((acc, a) => {
@@ -840,4 +1103,3 @@ export function getDashboardKpis(context: RedacaoRequestContext) {
     alertas_por_nivel: alertasPorNivel,
   };
 }
-

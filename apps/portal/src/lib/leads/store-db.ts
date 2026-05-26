@@ -2038,7 +2038,7 @@ function buildOperationalReportFromDashboard(context: LeadsRequestContext, dashb
     company_id: context.companyId,
     periodo: 'operacional_atual',
     tipo: 'custom',
-    leads_captados: dashboard.leads_semana,
+    leads_captados: dashboard.total_leads,
     leads_qualificados: leadsQualificados,
     sqls_entregues: dashboard.sqls_entregues,
     taxa_resposta: 0,

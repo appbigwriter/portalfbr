@@ -52,6 +52,7 @@ const CATEGORY_TO_QUEUE: Record<MktJobCategory, MktQueueName> = {
   export: 'mkt:export',
   fbr_click_delivery: 'mkt:fbr_click',
   report_outputs: 'mkt:estrategia',
+  mir_generation: 'mkt:estrategia',
 };
 
 export function getQueueForCategory(category: MktJobCategory): MktQueueName {

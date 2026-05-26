@@ -1,15 +1,15 @@
+import {
+  consumePersistentRateLimit,
+  type PersistentRateLimitConfig,
+  type PersistentRateLimitResult,
+} from '@/lib/persistent-rate-limit';
+
 export interface MktRateLimitConfig {
   windowMs: number;
   maxRequests: number;
 }
 
-export interface MktRateLimitResult {
-  allowed: boolean;
-  remaining: number;
-  resetAt: number;
-  source: 'supabase';
-  unavailable?: boolean;
-}
+export type MktRateLimitResult = PersistentRateLimitResult;
 
 export const MKT_RATE_LIMITS: Record<string, MktRateLimitConfig> = {
   upload: { windowMs: 60_000, maxRequests: 10 },
@@ -24,35 +24,7 @@ export async function checkPersistentRateLimit(
   key: string,
   config: MktRateLimitConfig,
 ): Promise<MktRateLimitResult> {
-  try {
-    const { createSupabaseServerClient } = await import('@/lib/supabase-admin');
-    const supabase = createSupabaseServerClient();
-    const { data, error } = await supabase
-      .rpc('mkt_consume_rate_limit', {
-        p_key: key,
-        p_limit: config.maxRequests,
-        p_window_ms: config.windowMs,
-      })
-      .single();
-
-    if (error || !data) throw new Error(error?.message ?? 'Rate limit RPC returned no data.');
-
-    const row = data as { allowed: boolean; remaining: number; reset_at_ms: number };
-    return {
-      allowed: row.allowed,
-      remaining: row.remaining,
-      resetAt: row.reset_at_ms,
-      source: 'supabase',
-    };
-  } catch {
-    return {
-      allowed: false,
-      remaining: 0,
-      resetAt: Date.now() + config.windowMs,
-      source: 'supabase',
-      unavailable: true,
-    };
-  }
+  return consumePersistentRateLimit(key, config as PersistentRateLimitConfig);
 }
 
 export function rateLimitHeaders(result: { remaining: number; resetAt: number }): Record<string, string> {

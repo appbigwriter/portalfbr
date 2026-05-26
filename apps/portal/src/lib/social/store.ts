@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import type { ArvaAgent } from '@fbr/arva-integration';
+import { resolveDesignSocialWebhookSecret } from '@/lib/design/webhook-secret';
 import {
   BrandKitCacheEntry,
   BrandKitWebhookPayload,
@@ -50,7 +51,6 @@ export class SocialValidationError extends Error {
 
 const COMPANY_ALPHA = '11111111-1111-4111-8111-111111111111';
 const USER_SYSTEM = '33333333-3333-4333-8333-333333333333';
-const WEBHOOK_SECRET = 'design-social-secret';
 
 const nowIso = () => new Date('2026-05-08T12:00:00.000Z').toISOString();
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -392,6 +392,10 @@ function buildPackageManifest(job: SocialJob, selectedArtefacts: SocialArte[]): 
   };
 }
 
+function buildPackageStoragePath(context: SocialRequestContext, job: SocialJob, zipName: string) {
+  return `social/${context.companyId}/${job.id}/packages/${zipName}`;
+}
+
 export function resetSocialStoreForTests() {
   formatCatalog = clone(formatCatalogSeed);
   sourceBrandKits = clone(sourceBrandKitsSeed);
@@ -411,10 +415,10 @@ export function getSocialTestCompanyIds() {
 }
 
 export function getSocialWebhookSecretForTests() {
-  return WEBHOOK_SECRET;
+  return resolveDesignSocialWebhookSecret();
 }
 
-export function buildSocialWebhookSignature(payload: string, secret = WEBHOOK_SECRET) {
+export function buildSocialWebhookSignature(payload: string, secret = resolveDesignSocialWebhookSecret()) {
   return createHmac('sha256', secret).update(payload).digest('hex');
 }
 
@@ -754,8 +758,14 @@ export function generateZipPackage(context: SocialRequestContext, jobId: string,
   const job = getJob(context, jobId);
   const selectedArtefacts = artefacts.filter((item) => item.job_id === job.id && item.company_id === context.companyId && (!arteIds || arteIds.includes(item.id)));
   const manifest = buildPackageManifest(job, selectedArtefacts);
+  if (manifest.total_files === 0) {
+    throw new SocialValidationError('ZIP package requires at least one approved artefact.', 409);
+  }
+  const zipName = `${slugify(job.product_name)}_2026-05-08_${job.target_networks[0]}_social.zip`;
   return {
-    zip_name: `${slugify(job.product_name)}_2026-05-08_${job.target_networks[0]}_social.zip`,
+    package_id: crypto.randomUUID(),
+    zip_name: zipName,
+    storage_path: buildPackageStoragePath(context, job, zipName),
     manifest,
   };
 }
@@ -831,7 +841,7 @@ export function invalidateBrandKitCache(payload: BrandKitWebhookPayload) {
   return { invalidated: true, brand_kit_id: brandKitId };
 }
 
-export function parseAndValidateBrandKitWebhook(body: string, signature: string | null, secret = WEBHOOK_SECRET) {
+export function parseAndValidateBrandKitWebhook(body: string, signature: string | null, secret = resolveDesignSocialWebhookSecret()) {
   if (!signature) throw new SocialValidationError('Missing webhook signature.', 401);
   const expected = buildSocialWebhookSignature(body, secret);
   if (signature !== expected) throw new SocialValidationError('Invalid webhook signature.', 401);

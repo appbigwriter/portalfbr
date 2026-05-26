@@ -52,7 +52,7 @@ export function StrategyMaster() {
       <main className="mkt-shell fbr-shared-theme">
         <nav className="mkt-breadcrumb">
           <Link href="/">Portal</Link><span>/</span>
-          <Link href="/mkt">MKT</Link><span>/</span>
+          <Link href="/mkt">GE</Link><span>/</span>
           <span>Estrategia</span>
         </nav>
         <section className="mkt-section">
@@ -69,15 +69,15 @@ export function StrategyMaster() {
   return (
     <main className="mkt-shell fbr-shared-theme">
       <nav className="mkt-breadcrumb">
-        <Link href="/">Portal</Link><span>/</span>
-        <Link href="/mkt">MKT</Link><span>/</span>
-        <Link href="/mkt/estrategias">Estrategias</Link><span>/</span>
+          <Link href="/">Portal</Link><span>/</span>
+          <Link href="/mkt">GE</Link><span>/</span>
+          <Link href="/mkt/estrategias">Estrategias</Link><span>/</span>
         <span>{estrategia?.nome ?? 'Estrategia'}</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>{estrategia?.nome ?? 'Estrategia Master'}</h1>
           <span>Versao {currentVersao.versao} · Gerado por {currentVersao.gerado_por}</span>
         </div>
@@ -102,6 +102,7 @@ export function StrategyMaster() {
 
       <div className="mkt-strategy-nav">
         <Link href={`/mkt/estrategias/${id}`}>Estrategia</Link>
+        <Link href={`/mkt/estrategias/${id}/mir`}>MIR</Link>
         <Link href={`/mkt/estrategias/${id}/copy`}>Copy</Link>
         <Link href={`/mkt/estrategias/${id}/calendario`}>Calendario</Link>
         <Link href={`/mkt/estrategias/${id}/roadmap`}>Roadmap</Link>

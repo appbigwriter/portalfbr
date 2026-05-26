@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase-admin';
 import { forgotPasswordSchema } from '@/lib/validators/auth';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { consumePersistentRateLimit } from '@/lib/persistent-rate-limit';
 
 function getClientIp(request: NextRequest): string {
   return (
@@ -12,12 +12,15 @@ function getClientIp(request: NextRequest): string {
 }
 
 export async function POST(request: NextRequest) {
-  const rateLimit = checkRateLimit(`forgot:${getClientIp(request)}`, 3, 600_000);
+  const rateLimit = await consumePersistentRateLimit(`auth:forgot:${getClientIp(request)}`, {
+    windowMs: 600_000,
+    maxRequests: 3,
+  });
 
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: 'Muitas tentativas. Aguarde alguns minutos.' },
-      { status: 429 },
+      { status: rateLimit.unavailable ? 503 : 429 },
     );
   }
 

@@ -1,5 +1,15 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDesignStoreForTests } from '@/lib/design/store-db';
+
+function listRouteFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return listRouteFiles(path);
+    return entry.name === 'route.ts' ? [path] : [];
+  });
+}
 
 function request(path: string, init: RequestInit = {}) {
   return new Request(`http://localhost${path}`, {
@@ -15,6 +25,21 @@ function request(path: string, init: RequestInit = {}) {
 
 describe('Design proxy routes', () => {
   beforeEach(() => resetDesignStoreForTests());
+
+  it('keeps production routes on the persistent Design store boundary', () => {
+    const routeRoot = join(process.cwd(), 'src', 'app', 'api', 'proxy', 'design');
+    const routeFiles = listRouteFiles(routeRoot);
+
+    expect(routeFiles.length).toBeGreaterThan(0);
+    for (const file of routeFiles) {
+      const source = readFileSync(file, 'utf8');
+      const label = relative(process.cwd(), file);
+
+      expect(source, label).not.toMatch(/@\/lib\/design\/store(?!-db)/);
+      expect(source, label).not.toContain('fixtureStore');
+      expect(source, label).not.toContain('resetDesignStoreForTests');
+    }
+  });
 
   it('returns dashboard, formats and templates payloads', async () => {
     const dashboard = await import('./dashboard/route');

@@ -92,6 +92,7 @@ export function createSseStream(
   let unsubscribe: (() => void) | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let persistedPollInFlight = false;
 
   return new ReadableStream({
     start(controller) {
@@ -103,7 +104,7 @@ export function createSseStream(
         latestEvent = event;
         const retry = sentRetry ? '' : 'retry: 5000\n';
         sentRetry = true;
-        const data = `${retry}data: ${JSON.stringify(event)}\n\n`;
+        const data = `${retry}id: ${event.timestamp}\ndata: ${JSON.stringify(event)}\n\n`;
         controller.enqueue(encoder.encode(data));
       };
 
@@ -117,6 +118,8 @@ export function createSseStream(
 
       if (options.persistedEventProvider) {
         pollTimer = setInterval(async () => {
+          if (persistedPollInFlight) return;
+          persistedPollInFlight = true;
           try {
             const persistedEvent = await options.persistedEventProvider?.();
             if (persistedEvent && !isSameSseEvent(persistedEvent, latestEvent)) {
@@ -124,6 +127,8 @@ export function createSseStream(
             }
           } catch {
             // Keep the SSE connection alive; the next poll can recover from transient storage errors.
+          } finally {
+            persistedPollInFlight = false;
           }
         }, options.pollIntervalMs ?? 5000);
       }

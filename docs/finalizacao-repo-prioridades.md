@@ -119,6 +119,14 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Build final: `/leads/campaigns` foi marcado como rota dinâmica para evitar prerender com consulta Supabase runtime de campanhas MKT sem schema local aplicado.
 - Story agregadora `docs/stories/2.5.fbr-mkt-conformity-alignment.md` foi fechada como `Completed`; os próximos gaps formais ficam nos módulos seguintes da fila (`Leads`, `Click`, `Sales`, etc.).
 
+### Evidencia complementar registrada em 2026-05-22 - fechamento MKT atual
+
+- Bridge `strategy.exported`: contrato configurado MKT -> worker -> Click route/store/audit passou novamente com 2 testes, sem `skipped` e sem retry quando o audit write e bem-sucedido.
+- Chat contextual: copy, captacao, calendario e roadmap agora sao filtrados para a versao ativa antes de montar e cachear o contexto operacional, impedindo que artefatos de versoes antigas entrem no prompt/fallback.
+- Arquitetura operacional MKT: observabilidade compartilhada (`dashboard`, `agents`, `agent-logs`, `notifications`) agora falha fechado quando o limitador persistente fica indisponivel, sem consultar ou mutar stores operacionais.
+- Evidencia de teste: recut MKT `bridge/chat/queue/SSE/status/rate-limit/runtime` passou com 58 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 74 arquivos/303 testes verdes e 1 arquivo Supabase skipado por configuracao.
+- Proximo foco objetivo pelo backlog formal: manter MKT apenas em regressao e seguir a revisao/fechamento dos demais modulos parciais, com FBR-Leads e FBR-Click como primeiras revalidacoes de integracao.
+
 ### Evidência complementar registrada em 2026-05-14
 
 - Bridge `strategy.exported`: recorte `src/lib/mkt/export.test.ts` + `src/app/api/proxy/mkt/worker/route.test.ts` + `src/app/api/proxy/click/click-routes.test.ts` passou com 14 testes, revalidando delivery configurado para Click sem `skipped`.
@@ -410,7 +418,8 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - `Sales -> Finance`: `POST /api/proxy/sales/receitas?action=forward_finance` agora envia o evento `payment.received` por REST para o endpoint configurado `SALES_FINANCE_INTAKE_URL` ou para `/api/proxy/finance/recebimentos/sales-intake` via base URL do portal.
 - Evidencia de teste: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/sales/receitas/route.test.ts` passou, cobrindo entrega real para Finance, headers `X-Module-Source: fbr-sales`, criacao de recebimento pendente e idempotencia na segunda entrega.
 - O webhook chama o intake Sales existente, cria parceiro com dados vindos do Click, preserva idempotência por parceiro/empresa e registra a entrada auditável em eventos do parceiro.
-- Parcial/blocker: o estado inicial continua `onboarding`, conforme `DOCUMENTO_GERAL.md`; `TASK-SA18` exige `prospect`. Esse conflito de fonte precisa de decisão antes de marcar Sales como totalmente conforme.
+- Atualizacao de 2026-05-22: o intake `deal.closed` agora cria parceiros no estado inicial aprovado `prospect`, conforme Story 3.3.1/TASK-SA18, e o teste de contrato Click/Sales foi atualizado para bloquear regressao para `onboarding`.
+- Evidencia de 2026-05-22: recorte Sales webhook + Click routes PASS com 8 testes; recut MKT `strategy.exported` + Sales/Click PASS com 10 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS.
 - Ainda faltam lifecycle/regras de aprovacao, Design/Sales, cobertura de anomalias/media kits e gates globais desta etapa.
 
 ---
@@ -859,6 +868,15 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/lib/mkt/chat.ts apps/portal/src/app/api/proxy/mkt/estrategias/[id]/chat/route.ts apps/portal/src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
 - Parcial/blocker atualizado: MKT segue sem blocker novo; proximos gaps objetivos continuam nos modulos remanescentes e na limpeza dos gates amplos repo-wide.
 
+## Evidencia de execucao - 2026-05-22 - migracao historica rate limit MKT
+
+- Ordem obrigatoria revalidada: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`.
+- Arquitetura operacional MKT: `supabase/migrations/20260522000002_create_app_rate_limits.sql` agora migra buckets ativos de `mkt_rate_limits` para `app_rate_limits`, preservando a maior contagem/reset/update em conflito e removendo o blocker da transicao do limiter compartilhado.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/persistent-rate-limit.test.ts src/lib/mkt/security.test.ts src/lib/mkt/migrations.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 14 testes.
+- Evidencia MKT ampla: recorte bridge/chat/SSE/fila/rate-limit/runtime passou com 67 testes.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 71 arquivos/285 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: o blocker de migracao historica do rate limit MKT foi fechado; 4.11 ainda precisa evidencia SSE/realtime modulo a modulo fora de MKT/Social.
+
 ## Evidencia de execucao - 2026-05-21 - executor n8n de cadencia Leads
 
 - Ordem obrigatoria MKT revalidada primeiro: o contrato `strategy.exported` passou, e o recorte MKT de bridge/chat/SSE/fila/rate-limit/runtime passou com 56 testes antes de alterar Leads.
@@ -879,6 +897,141 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/lib/social/store.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
 - Gates amplos: `npm.cmd test` melhorou de 8 arquivos/28 testes falhos para 5 arquivos/17 testes falhos; Social saiu do conjunto de falhas. Restam Design, Leads legado, Redacao, VideoFlow e Sales/Finance. `npm.cmd run lint` ainda precisa limpeza repo-wide.
 - Parcial/blocker atualizado: Social nao esta assinado como conforme total; Story 4.8 ainda precisa fechar runtime persistido real de render/ZIP/quality checks, mas o blocker de testes Social por Supabase externo foi removido.
+
+## Evidencia de execucao - 2026-05-22 - worker legado MKT consolidado
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- Chat contextual revalidado: diagnostico, estrategia, copy/captacao, calendario, roadmap, historico e SSE `retry/delta/error/done` passaram no recorte combinado.
+- Arquitetura operacional MKT: `apps/portal/src/workers/mktWorker.ts` deixou de manter pipeline paralelo com OpenRouter direto, PDF/storage divergente e UUID hardcoded; agora e adaptador fino para a rota persistida `/api/proxy/mkt/worker`.
+- Evidencia MKT ampla: `npx.cmd vitest run src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/app/api/proxy/mkt/estrategias/[id]/status/route.test.ts src/app/api/proxy/mkt/queue-status/route.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/runtime-imports.test.ts --config vitest.config.ts` passou com 61 testes usando env Supabase dummy explicito para execucao direta.
+- Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/workers/mktWorker.ts apps/portal/src/lib/mkt/runtime-imports.test.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 71 arquivos/286 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: MKT segue sem blocker novo; proximo foco continua em evidencia SSE/realtime fora de MKT/Social e nos modulos remanescentes.
+
+## Evidencia de execucao - 2026-05-22 - worker legado Leads consolidado
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`.
+- Leads runtime: `apps/portal/src/workers/leadWorker.ts` deixou de executar scraping/score simulado com BullMQ, Redis, `Math.random`, UUID zero e handoff hardcoded para `http://localhost:3000`.
+- O worker standalone agora e adaptador fino para as rotas persistidas `POST /api/proxy/leads/webhooks/n8n/cadencia` e `POST /api/proxy/leads/handoff/retries`, exigindo contexto explicito por `LEADS_WORKER_COMPANY_ID` e `LEADS_WORKER_USER_ID`.
+- Evidencia focada: `npx.cmd dotenv -o -e ../../.env -e .env.local -- npx.cmd vitest run src/workers/leadWorker.test.ts src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/app/api/proxy/leads/cadence-runtime-routes.test.ts src/app/api/proxy/leads/handoff/retries/route.test.ts --config vitest.config.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 10 testes.
+- Evidencia lint: `npx.cmd eslint apps/portal/src/workers/leadWorker.ts apps/portal/src/workers/leadWorker.test.ts` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 72 arquivos/288 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: este slice fecha o worker standalone de Leads; Redacao/Social standalone workers continuam backlog separado, e Leads ainda precisa checklist/signoff final antes de marcar conformidade total.
+
+## Evidencia de execucao - 2026-05-22 - entrypoint manual Leads consolidado
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`.
+- Leads runtime: `apps/portal/src/workers/test-lead.ts` deixou de criar fila BullMQ `fbr-leads-prospect` com Redis localhost e lead sintetico; agora chama `runLeadWorkerBatch`, reaproveitando os contratos persistidos de cadencia n8n e retry de handoff.
+- Regressao: `apps/portal/src/workers/leadWorker.test.ts` agora varre `leadWorker.ts` e `test-lead.ts` para bloquear reintroducao de `bullmq`, `ioredis`, `Math.random`, `localhost`, zero UUID ou store legado.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/workers/leadWorker.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 2 testes.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/workers/leadWorker.test.ts src/app/api/proxy/leads/cadence-runtime-routes.test.ts src/app/api/proxy/leads/handoff/retries/route.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 10 testes.
+- Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/workers/leadWorker.test.ts apps/portal/src/workers/test-lead.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 74 arquivos/303 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: o entrypoint manual divergente de Leads foi fechado; proximos gaps seguem nos modulos remanescentes e no signoff final de Leads, sem reabrir MKT.
+
+## Evidencia de execucao - 2026-05-22 - workers legados Redacao/Social consolidados
+
+- Ordem obrigatoria revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- Redacao runtime: `apps/portal/src/workers/redacaoWorker.ts` deixou de executar Supabase/OpenRouter direto, polling de `redacao_jobs` e escrita inline em `redacao_artigos`; agora e adaptador fino para `GET /api/proxy/redacao/artigos` e `PATCH /api/proxy/redacao/artigos/[id]/etapa`, com contexto explicito por `REDACAO_WORKER_COMPANY_ID` e `REDACAO_WORKER_USER_ID`.
+- Social runtime: `apps/portal/src/workers/socialWorker.ts` deixou de executar Supabase direto, sleeps de simulacao, template UUID zero, preview `via.placeholder` e inserts fake em `social_artes`; agora e adaptador fino para `GET /api/proxy/social/jobs` e `PATCH /api/proxy/social/jobs/[id]`, com contexto explicito por `SOCIAL_WORKER_COMPANY_ID` e `SOCIAL_WORKER_USER_ID`.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/workers/redacaoWorker.test.ts src/workers/socialWorker.test.ts` passou com 4 testes.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/workers/redacaoWorker.test.ts src/workers/socialWorker.test.ts src/app/api/proxy/redacao/redacao-routes.test.ts src/app/api/proxy/social/social-routes.test.ts` passou com 15 testes.
+- Evidencia lint/typecheck: focused eslint nos workers/testes alterados passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 74 arquivos/292 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: Redacao ainda precisa WordPress publishing real, RSS import workers, SSE/logs e alertas; Social ainda precisa render/storage real, quality checks persistidos e ZIP persistido. Este slice fecha apenas os workers standalone divergentes.
+
+## Evidencia de execucao - 2026-05-22 - Redacao SSE de logs persistidos
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`, e o chat contextual passou no recorte combinado.
+- Redacao observabilidade: `GET /api/proxy/redacao/agent-logs/stream` agora expoe snapshot SSE de `redacao_artigo_history` via `store-db`, com filtros `artigo_id`/`agent`, `retry: 5000`, metadados de reconnect, evento `logs_snapshot` e terminal `done`.
+- Historico editorial: transicoes de etapa agora gravam metadados observaveis de `agent_slot`, etapa anterior/nova, ator e mensagem, permitindo consumo por artigo/agente sem depender de memoria de processo.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/redacao/redacao-routes.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 5 testes.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx src/app/api/proxy/redacao/redacao-routes.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 38 testes.
+- Evidencia lint: focused eslint nos arquivos Redacao alterados passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 74 arquivos/294 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: Redacao ainda precisa WordPress publishing real, RSS import workers e notificacoes/fanout no portal.
+
+## Evidencia de execucao - 2026-05-22 - Redacao notificacoes criticas no portal
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`, e o chat contextual passou no recorte combinado.
+- Redacao notificacoes: `apps/portal/src/lib/portal-notifications.ts` e `POST/GET/PATCH /api/proxy/notificacoes` implementam o contrato persistido do PRD com `notificacoes`, expiracao de 7 dias, unread state e dedupe de 1h por empresa/modulo/tipo/referencia.
+- Fanout critico: falha terminal de publicacao WordPress que cria alerta Redacao `nivel='error'` agora tambem cria notificacao de portal apontando para `/redacao/alertas?nivel=error&tipo=falha_agente`; alertas `warn` de RSS continuam sem fanout ao portal.
+- Evidencia focada: `npx.cmd vitest run src/app/api/proxy/redacao/redacao-routes.test.ts --config vitest.config.ts --pool=threads --poolOptions.threads.singleThread=true --reporter=verbose` passou com 9 testes.
+- Evidencia combinada: recorte MKT bridge/chat + Redacao passou com 42 testes usando env Supabase dummy explicito para execucao direta do Vitest.
+- Evidencia lint/typecheck: focused eslint nos arquivos alterados passou; `npm.cmd --workspace @fbr/portal run typecheck` passou; `npm.cmd run lint` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram; portal reportou 74 arquivos/299 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: Redacao nao tem mais blocker de fanout de alertas criticos ao portal; ainda precisa fechar UI/worker flow de publicacao WordPress e signoff final antes de conformidade total.
+
+## Evidencia de execucao - 2026-05-22 - Social ZIP package persistido
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`; o recorte MKT bridge/chat/SSE/fila/worker passou com 61 testes.
+- Social package runtime: `generateZipPackage` agora exige artefato aprovado/quality-warning, retorna `storage_path` rastreavel e o caminho de producao em `store-db` persiste `social_delivery_packages` com manifest, total de arquivos e tamanho total.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/lib/social/store.test.ts src/app/api/proxy/social/social-routes.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 13 testes.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx src/lib/social/store.test.ts src/app/api/proxy/social/social-routes.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 46 testes.
+- Evidencia lint/typecheck: focused eslint nos arquivos Social alterados passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 74 arquivos/300 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: Social ainda precisa render/storage binario real e enforcement completo de quality checks antes de conformidade final; este slice fecha metadata persistida de package ZIP.
+
+## Evidencia de execucao - 2026-05-22 - MKT worker secret fail-closed
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- Arquitetura operacional MKT: `POST /api/proxy/mkt/worker` nao aceita mais `Bearer dev-secret` fora de development quando `CRON_SECRET` esta ausente; a rota retorna `503 MKT_WORKER_SECRET_NOT_CONFIGURED` com headers de seguranca antes de selecionar ou mutar `mkt_processing_jobs`.
+- Worker standalone: `apps/portal/src/workers/mktWorker.ts` tambem falha fora de development sem `CRON_SECRET`, em vez de enviar o fallback hardcoded para a rota persistida.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/worker/route.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 8 testes.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/app/mkt/_components/ChatSidebar.test.tsx src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/runtime-imports.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 56 testes.
+- Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/app/api/proxy/mkt/worker/route.ts apps/portal/src/app/api/proxy/mkt/worker/route.test.ts apps/portal/src/workers/mktWorker.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram; portal reportou 74 arquivos/301 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: MKT nao ganhou blocker novo; proximo foco segue para revisao dos modulos remanescentes e gates amplos finais.
+
+## Evidencia de execucao - 2026-05-23 - MKT worker URL configurada
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- Arquitetura operacional MKT: `apps/portal/src/workers/mktWorker.ts` nao assume mais `http://localhost/api/proxy/mkt/worker` fora de development; resolve `MKT_WORKER_URL` ou base URL da aplicacao (`NEXTAUTH_URL`, `APP_URL`, `NEXT_PUBLIC_APP_URL`, `VERCEL_URL`) antes de criar a request para a rota persistida.
+- Worker standalone: sem URL produtiva configurada, o adapter falha fechado antes de chamar `POST /api/proxy/mkt/worker`; `localhost` permanece apenas como fallback explicito de development.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/workers/mktWorker.test.ts src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/runtime-imports.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 58 testes.
+- Evidencia lint/typecheck: `npx.cmd eslint apps/portal/src/workers/mktWorker.ts apps/portal/src/workers/mktWorker.test.ts` passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 75 arquivos/307 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: MKT nao ganhou blocker novo; backlog produtivo segue nos modulos remanescentes.
+
+## Evidencia de execucao - 2026-05-23 - MKT dashboard sem hardcode aleatorio
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- MKT dashboard: `Projetos em Acompanhamento` deixou de renderizar contagem aleatoria via `Math.random()` como "acoes reais"; a tabela agora usa `estrategia.versao` retornada pela API e exibe snapshots auditaveis.
+- Regressao: `apps/portal/src/app/mkt/_components/MktDashboard.test.tsx` renderiza dados persistidos fakeados pela API e garante que `Math.random()` nao e chamado pela superficie.
+- Evidencia combinada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts src/app/mkt/_components/MktDashboard.test.tsx src/lib/mkt/chat.test.ts src/app/api/proxy/mkt/estrategias/[id]/chat/route.test.ts src/lib/mkt/queue.test.ts src/lib/mkt/sse.test.ts src/app/api/proxy/mkt/worker/route.test.ts src/lib/mkt/runtime-imports.test.ts --pool=threads --poolOptions.threads.singleThread=true` passou com 55 testes.
+- Evidencia lint/typecheck/build: focused eslint passou; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram; portal reportou 76 arquivos/308 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: MKT segue sem blocker novo; a fila produtiva continua nos modulos remanescentes e no signoff final.
+
+## Evidencia de execucao - 2026-05-23 - Sales sem slug aleatorio
+
+- Ordem obrigatoria revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`, incluindo job valido de exportacao pelo worker.
+- Sales runtime: `apps/portal/src/lib/sales/store.ts` deixou de gerar slug fallback de empresa com `Math.random()` e passou a usar valor deterministico derivado do company id fallback.
+- Regressao: `apps/portal/src/lib/sales/store-runtime.test.ts` bloqueia reintroducao de `Math.random()` no store de producao de Sales; varredura em codigo de producao nao encontrou ocorrencias restantes.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/lib/sales/store-runtime.test.ts src/app/api/proxy/sales/receitas/route.test.ts src/app/api/proxy/mkt/strategy-exported-click-bridge.contract.test.ts` passou com 4 testes.
+- Evidencia lint/typecheck: focused eslint passou; `npm.cmd --workspace @fbr/portal run typecheck` passou.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` passaram; portal reportou 77 arquivos/309 testes passados e 1 arquivo de integracao Supabase skipado por configuracao.
+- Parcial/blocker atualizado: Sales ainda precisa fechamento maior de persistencia/lifecycle/media kits/anomalias/Design -> Sales, mas o hardcode aleatorio objetivo foi removido.
+
+## Evidencia de execucao - 2026-05-26 - Bridge/chat MKT e media kit Sales
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou configurado com rota/store/audit real do Click, sem `skipped`; Click agora grava o deal-ancora com `source='fbr_mkt'` e migration de constraint correspondente.
+- Chat MKT: helpers e rota continuam carregando diagnostico, estrategia, copy/captacao, calendario, roadmap e historico; SSE de chat agora inclui `id: chat-...` em `delta/error/done`, preservando `retry: 5000`.
+- Arquitetura operacional MKT: recorte fila/SSE/rate-limit/worker passou com persistencia em `mkt_processing_jobs`, bootstrap/polling SSE persistido e rate limit fail-closed; `checkRateLimit` process-local segue sem consumidor de producao.
+- Sales media kit: `createMediaKit` removeu `storage.example.com`/`share.example.com`, gera PDF via `pdf-lib`, faz upload no bucket `media-kits` no path `{company_id}/{kit_id}.pdf` e persiste URLs assinadas.
+- Evidencia focada: bridge + Click PASS com 9 testes; chat PASS com 29 testes; operacional MKT PASS com 40 testes; Sales media kit/Finance PASS com 3 testes; focused eslint PASS nos arquivos alterados.
+- Leads drift: `periodo='operacional_atual'` no relatorio operacional voltou a usar snapshot total persistido (`dashboard.total_leads`) em vez de janela semanal movel, removendo falha sensivel a data sem reabrir o contrato de funil semanal.
+- Evidencia final: recorte combinado bridge/chat/MKT operacional/Sales/Leads PASS com 105 testes; `src/lib/leads/store-db.test.ts` PASS com 16 testes; `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` PASS, com portal reportando 77 arquivos passados, 1 skipado, 310 testes passados e 9 skipados.
+- Parcial/blocker atualizado: MKT segue sem blocker novo; Sales media kit ainda precisa virar job assincrono completo com secoes PRD/dados reais e signoff amplo de Sales.
+
+## Evidencia de execucao - 2026-05-26 - Sales media kit com job persistido
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`; chat contextual passou com diagnostico, estrategia, copy/captacao, calendario, roadmap e SSE consistente; fila/SSE/rate-limit/runtime MKT passaram no recorte operacional.
+- Sales media kit: `createMediaKit` agora insere `sales_media_kits.status='gerando'` antes da geracao/upload do PDF, conclui a mesma linha com `storage_path`, `formatos`, `file_size_bytes`, URLs assinadas e `status='concluido'`, ou marca `status='erro'` com motivo se o upload falhar.
+- Migration adicionada: `supabase/migrations/20260526000002_sales_media_kit_job_metadata.sql`.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/lib/sales/media-kit-job.test.ts src/lib/sales/store-runtime.test.ts --pool=threads --poolOptions.threads.singleThread=true` PASS com 4 testes.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat/operacional + Sales PASS com 59 testes.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 78 arquivos passados, 1 skipado, 312 testes passados e 9 skipados.
+- Parcial/blocker atualizado: MKT segue sem blocker novo. Sales media kit avancou de artefato sincrono para job persistido observavel, mas ainda precisa conteudo completo de secoes PRD/dados reais, lifecycle/anomalias, Design -> Sales e signoff amplo.
 
 ## Resultado esperado
 

@@ -45,8 +45,9 @@ export async function POST(request: Request) {
       return jsonSuccess(reconciles);
     }
     if (url.searchParams.get('action') === 'forward_finance') {
-      const event = await buildPaymentReceivedForward(context, String((body as { receita_id?: string }).receita_id));
-      const delivery = await emitPaymentReceivedEvent(event, context);
+      const receitaId = String((body as { receita_id?: string }).receita_id);
+      const event = await buildPaymentReceivedForward(context, receitaId);
+      const delivery = await emitPaymentReceivedEvent(event, context, undefined, receitaId);
       return jsonSuccess({ event, delivery });
     }
     const created = await createReceita(context, body);

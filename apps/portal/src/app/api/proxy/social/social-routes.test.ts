@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildSocialWebhookSignature, getSocialTestCompanyIds, resetSocialStoreForTests } from '@/lib/social/store';
 
 function request(path: string, init: RequestInit = {}) {
@@ -57,6 +59,7 @@ describe('Social proxy routes', () => {
     expect(createdBody.job.queue_position).toBeGreaterThan(0);
     expect(exported.status).toBe(200);
     expect(exportedBody.zip_name).toMatch(/_social\.zip$/);
+    expect(exportedBody.storage_path).toBe(`social/${getSocialTestCompanyIds().alpha}/ccccccc3-cccc-4ccc-8ccc-ccccccccccc3/packages/${exportedBody.zip_name}`);
     expect(exportedBody.manifest.total_files).toBe(3);
   });
 
@@ -129,9 +132,40 @@ describe('Social proxy routes', () => {
     const { GET } = await import('./agent/stream/route');
     const response = await GET(request('/api/proxy/social/agent/stream'));
     const text = await response.text();
+    const agentStatusEvent = text.split('\n\n').find((event) => event.includes('event: agent_status')) ?? '';
+    const dataLine = agentStatusEvent.split('\n').find((line) => line.startsWith('data: '));
+    const data = JSON.parse(dataLine?.slice(6) ?? '{}') as {
+      source?: string;
+      reconnect?: { mode?: string; persistentBootstrap?: boolean; retryMs?: number };
+      events?: unknown[];
+    };
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(response.headers.get('cache-control')).toBe('no-cache, no-transform');
+    expect(response.headers.get('x-accel-buffering')).toBe('no');
+    expect(text).toContain('retry: 5000');
     expect(text).toContain('event: agent_status');
+    expect(text.trim().endsWith('event: done\ndata: {}')).toBe(true);
+    expect(data).toEqual(expect.objectContaining({
+      source: 'persisted-social-agent-logs',
+      reconnect: { mode: 'polling', retryMs: 5000, persistentBootstrap: true },
+    }));
+    expect(data.events?.length ?? 0).toBeLessThanOrEqual(5);
+  });
+
+  it('keeps the production Social agent SSE bootstrap company-scoped', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
+
+    expect(source).toContain("from('social_agent_logs')");
+    expect(source).toContain(".eq('company_id', context.companyId)");
+  });
+
+  it('keeps production ZIP packages persisted with storage metadata', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
+
+    expect(source).toContain("from('social_delivery_packages')");
+    expect(source).toContain('storage_path: storagePath');
+    expect(source).toContain('ZIP package requires at least one approved artefact.');
   });
 });

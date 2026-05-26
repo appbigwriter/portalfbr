@@ -72,6 +72,7 @@ describe('Click typed contracts', () => {
     expect(scoreSchema.safeParse(100).success).toBe(true);
     expect(scoreSchema.safeParse(101).success).toBe(false);
     expect(clickSourceSchema.safeParse('fbr_leads').success).toBe(true);
+    expect(clickSourceSchema.safeParse('fbr_mkt').success).toBe(true);
     expect(clickSourceSchema.safeParse('importado').success).toBe(false);
   });
 

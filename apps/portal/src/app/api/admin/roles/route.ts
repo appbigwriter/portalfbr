@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { contextFromHeaders, listRolesDb, listPermissionsDb, assignRoleDb, removeRoleDb } from '@/lib/rbac/store-db';
+import { contextFromHeaders, listRolesDb, listPermissionsDb } from '@/lib/rbac/store-db';
 
 export async function GET(request: NextRequest) {
   const context = contextFromHeaders(request.headers);

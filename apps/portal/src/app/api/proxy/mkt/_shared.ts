@@ -24,7 +24,6 @@ export async function checkObservabilityRateLimit(
   );
 
   if (!result.allowed) {
-    if (result.unavailable) return result;
     return withSecurityHeaders(rateLimitResponse(result));
   }
   return result;

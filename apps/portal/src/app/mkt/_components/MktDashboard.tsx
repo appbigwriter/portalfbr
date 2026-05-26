@@ -6,9 +6,10 @@ import type { MktDashboardKpis, MktEstrategia } from '@/lib/mkt/types';
 
 const mktModules = [
   { icon: '📤', name: 'Diagnostico', desc: 'Upload e extracao de dados', href: '/mkt/novo' },
-  { icon: '⚖️', name: 'Board', desc: 'Aprovação de planos estratégicos', href: '/mkt/avaliacoes' },
+  { icon: '⚖️', name: 'Board', desc: 'Aprovacao de planos estrategicos', href: '/mkt/avaliacoes' },
   { icon: '🔬', name: 'Extracao', desc: 'SWOT, persona, UVP e score', href: '/mkt/novo' },
   { icon: '🧠', name: 'Estrategia', desc: 'Posicionamento e canal mix', href: '/mkt/estrategias' },
+  { icon: '📡', name: 'MIR', desc: 'Marketing Ingest Report — fluxo de captacao CRM', href: '/mkt/estrategias' },
   { icon: '📋', name: 'Campanhas', desc: 'Campanhas priorizadas', href: '/mkt/estrategias' },
   { icon: '📅', name: 'Calendario', desc: '90 dias de pauta editorial', href: '/mkt/estrategias' },
   { icon: '🎯', name: 'Lead Magnets', desc: 'Captacao e funil', href: '/mkt/estrategias' },
@@ -78,7 +79,7 @@ export function MktDashboard() {
   if (loading) {
     return (
       <main className="mkt-shell fbr-shared-theme">
-        <div className="mkt-loading">Carregando MKT Intelligence Platform...</div>
+        <div className="mkt-loading">Carregando Gestao Estrategica...</div>
       </main>
     );
   }
@@ -98,19 +99,19 @@ export function MktDashboard() {
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link>
         <span>/</span>
-        <span>MKT</span>
+        <span>GE</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
-          <h1>Marketing Intelligence Platform</h1>
-          <span>De um relatorio de viabilidade a uma estrategia completa em menos de 60 segundos.</span>
+          <p>FBR-GE</p>
+          <h1>Gestao Estrategica</h1>
+          <span>De um relatorio de viabilidade a uma estrategia completa de captacao para o CRM em menos de 60 segundos.</span>
           <div className="mkt-hero__chips">
             <span>6 Agentes OpenClaw</span>
             <span>BullMQ Workers</span>
             <span>SSE Progresso</span>
-            <span>Calendario 90 dias</span>
+            <span>MIR — Fluxo de Captacao CRM</span>
           </div>
         </div>
         <Link href="/mkt/novo" className="mkt-cta-btn">
@@ -118,7 +119,7 @@ export function MktDashboard() {
         </Link>
       </section>
 
-      <section aria-label="KPIs Marketing" className="mkt-kpis">
+      <section aria-label="KPIs Gestao Estrategica" className="mkt-kpis">
         <article>
           <span>Estrategias Ativas</span>
           <strong>{kpis.estrategias_ativas}</strong>
@@ -167,10 +168,10 @@ export function MktDashboard() {
         <Link href="/mkt/agentes">Agentes</Link>
       </section>
 
-      <section aria-label="Modulos MKT" className="mkt-section">
+      <section aria-label="Modulos GE" className="mkt-section">
         <header>
           <p>Modulos</p>
-          <h2>9 Modulos da Plataforma</h2>
+          <h2>10 Modulos da Plataforma</h2>
         </header>
         <div className="mkt-modules-grid">
           {mktModules.map((mod) => (
@@ -198,10 +199,10 @@ export function MktDashboard() {
         </div>
       </section>
 
-      <section className="mkt-agents" aria-label="Agentes MKT">
+      <section className="mkt-agents" aria-label="Agentes GE">
         <header>
           <p>OpenClaw</p>
-          <h2>6 Agentes de Marketing</h2>
+          <h2>6 Agentes de Gestao Estrategica</h2>
         </header>
         <div className="mkt-agents__grid">
           {mktAgents.map((agent) => (
@@ -242,7 +243,7 @@ export function MktDashboard() {
                 <tr>
                   <th scope="col">Projeto</th>
                   <th scope="col">Fase Atual</th>
-                  <th scope="col">Acoes Reais</th>
+                  <th scope="col">Versoes</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
@@ -251,7 +252,7 @@ export function MktDashboard() {
                   <tr key={e.id}>
                     <th scope="row"><Link href={`/mkt/estrategias/${e.id}`}>{e.nome}</Link></th>
                     <td>Roadmap v{e.versao}</td>
-                    <td>{Math.floor(Math.random() * 20) + 5} acoes</td>
+                    <td>{e.versao} snapshots</td>
                     <td><span className={`mkt-badge mkt-badge--${e.status}`}>{e.status}</span></td>
                   </tr>
                 ))}

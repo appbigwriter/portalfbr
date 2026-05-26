@@ -46,14 +46,14 @@ export function ExportPanel() {
     <main className="mkt-shell fbr-shared-theme">
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link><span>/</span>
-        <Link href="/mkt">MKT</Link><span>/</span>
+        <Link href="/mkt">GE</Link><span>/</span>
         <Link href={`/mkt/estrategias/${id}`}>Estrategia</Link><span>/</span>
         <span>Exportar</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>Exportacao</h1>
           <span>Gere documentos PDF e PPTX com branding da empresa</span>
         </div>

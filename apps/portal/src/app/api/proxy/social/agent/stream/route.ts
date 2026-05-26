@@ -6,10 +6,19 @@ export async function GET(request: Request) {
   if (context instanceof Response) return context;
 
   try {
-    const panel = await getAgentPanel();
+    const panel = await getAgentPanel(context);
     const payload = [
+      'retry: 5000',
       'event: agent_status',
-      `data: ${JSON.stringify({ slots: panel.slots, events: panel.events.slice(0, 5) })}`,
+      `data: ${JSON.stringify({
+        source: 'persisted-social-agent-logs',
+        reconnect: { mode: 'polling', retryMs: 5000, persistentBootstrap: true },
+        slots: panel.slots,
+        events: panel.events.slice(0, 5),
+      })}`,
+      '',
+      'event: done',
+      'data: {}',
       '',
     ].join('\n');
 
@@ -17,6 +26,7 @@ export async function GET(request: Request) {
       headers: {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache, no-transform',
+        'x-accel-buffering': 'no',
       },
     });
   } catch (error) {

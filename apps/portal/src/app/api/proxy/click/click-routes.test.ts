@@ -32,6 +32,8 @@ const fakeDb = vi.hoisted(() => ({
   sales_media_kits: [] as FakeRow[],
 }));
 
+const consumePersistentRateLimit = vi.hoisted(() => vi.fn());
+
 class FakeQuery {
   private filters: Array<(row: FakeRow) => boolean> = [];
   private containsFilters: Array<(row: FakeRow) => boolean> = [];
@@ -228,6 +230,10 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
+vi.mock('@/lib/persistent-rate-limit', () => ({
+  consumePersistentRateLimit,
+}));
+
 import { buildDealClosedEvent } from '@/lib/click/store';
 import { buildSalesClickWebhookSignature, getSalesTestCompanyIds } from '@/lib/sales/store';
 
@@ -284,6 +290,13 @@ describe('Click proxy routes', () => {
     process.env.SUPABASE_URL = 'http://supabase.test';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
     delete process.env.SALES_FBR_CLICK_WEBHOOK_SECRET;
+    consumePersistentRateLimit.mockReset();
+    consumePersistentRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 0,
+      resetAt: Date.now() + 30_000,
+      source: 'supabase',
+    });
     resetFakeDb();
   });
 
@@ -383,6 +396,11 @@ describe('Click proxy routes', () => {
 
     expect(accepted.status).toBe(202);
     expect(await accepted.json()).toEqual({ accepted: true, event: 'strategy.exported' });
+    expect(fakeDb.deals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: TEST_STRATEGY_1, source: 'fbr_mkt' }),
+      ]),
+    );
 
     const body = await (await audit.GET(request(`/api/proxy/click/audit?deal_id=${TEST_STRATEGY_1}`))).json();
     expect(body.audit).toEqual(
@@ -496,7 +514,7 @@ describe('Click proxy routes', () => {
       expect.objectContaining({
         nome: dynamicCompanyName,
         contato_email: 'marina@cliente.example',
-        estagio: 'onboarding',
+        estagio: 'prospect',
         valor_estimado: 25000,
       }),
     ]);
@@ -576,6 +594,19 @@ describe('Click proxy routes', () => {
         })
       ).status,
     ).toBe(503);
+    consumePersistentRateLimit
+      .mockResolvedValueOnce({
+        allowed: true,
+        remaining: 0,
+        resetAt: Date.now() + 30_000,
+        source: 'supabase',
+      })
+      .mockResolvedValueOnce({
+        allowed: false,
+        remaining: 0,
+        resetAt: Date.now() + 30_000,
+        source: 'supabase',
+      });
     expect(
       (
         await trigger.POST(request(`/api/proxy/click/agents/agent-sdr/trigger?deal_id=${TEST_DEAL_1}`, { method: 'POST' }), {

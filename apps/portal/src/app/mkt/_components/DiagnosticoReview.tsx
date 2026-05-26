@@ -99,7 +99,7 @@ export function DiagnosticoReview() {
       <main className="mkt-shell fbr-shared-theme">
         <nav className="mkt-breadcrumb">
           <Link href="/">Portal</Link><span>/</span>
-          <Link href="/mkt">MKT</Link><span>/</span>
+          <Link href="/mkt">GE</Link><span>/</span>
           <span>Processando</span>
         </nav>
         <section className="mkt-section">
@@ -129,13 +129,13 @@ export function DiagnosticoReview() {
     <main className="mkt-shell fbr-shared-theme">
       <nav className="mkt-breadcrumb">
         <Link href="/">Portal</Link><span>/</span>
-        <Link href="/mkt">MKT</Link><span>/</span>
+        <Link href="/mkt">GE</Link><span>/</span>
         <span>Diagnostico</span>
       </nav>
 
       <section className="mkt-hero">
         <div>
-          <p>FBR-MKT</p>
+          <p>FBR-GE</p>
           <h1>Revisao do Diagnostico</h1>
           <span>{estrategia?.nome ?? 'Estrategia'}</span>
         </div>

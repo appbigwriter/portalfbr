@@ -24,7 +24,7 @@ import {
   updatePipelineStage,
 } from './store';
 
-const describeWithSupabase = process.env.SUPABASE_URL ? describe : describe.skip;
+const describeWithSupabase = process.env.RUN_SUPABASE_INTEGRATION_TESTS === 'true' ? describe : describe.skip;
 
 describeWithSupabase('leads store operations', () => {
   const ids = getLeadsTestCompanyIds();

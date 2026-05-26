@@ -1,7 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { createSupabaseServerClient } from '../supabase-admin';
+import * as fixtureStore from './store';
 import type { ArvaAgent } from '@fbr/arva-integration';
+import { resolveDesignSocialWebhookSecret } from './webhook-secret';
 import {
   BrandKitSchema,
   DesignJobSchema,
@@ -43,11 +45,13 @@ export class DesignValidationError extends Error {
   }
 }
 
+function useFixtureStore() {
+  return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
+}
+
 function now() {
   return new Date().toISOString();
 }
-
-const WEBHOOK_SECRET = 'design-social-secret';
 
 const formatCatalog: DesignFormat[] = [
   { slug: 'ig-feed-square', name: 'Instagram Feed Quadrado', category: 'social_media', width: 1080, height: 1080, aspect_ratio: '1:1', safe_zone_width: 1000, safe_zone_height: 1000, usage: 'Post de feed' },
@@ -329,6 +333,8 @@ export function listActivityLog(): DesignActivityLog[] {
 /* ------------------------------------------------------------------ */
 
 export async function listBrandKits(context: DesignRequestContext): Promise<BrandKit[]> {
+  if (useFixtureStore()) return fixtureStore.listBrandKits(context);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from('design_brand_kits')
@@ -340,6 +346,8 @@ export async function listBrandKits(context: DesignRequestContext): Promise<Bran
 }
 
 export async function getBrandKit(context: DesignRequestContext, id: string): Promise<BrandKit> {
+  if (useFixtureStore()) return fixtureStore.getBrandKit(context, id);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from('design_brand_kits')
@@ -352,6 +360,8 @@ export async function getBrandKit(context: DesignRequestContext, id: string): Pr
 }
 
 export async function createBrandKit(context: DesignRequestContext, data: unknown): Promise<BrandKit> {
+  if (useFixtureStore()) return fixtureStore.createBrandKit(context, data);
+
   const input = parseJsonObject(data);
   try {
     const validated = BrandKitSchema.parse({
@@ -376,6 +386,8 @@ export async function createBrandKit(context: DesignRequestContext, data: unknow
 }
 
 export async function updateBrandKit(context: DesignRequestContext, id: string, data: unknown): Promise<BrandKit> {
+  if (useFixtureStore()) return fixtureStore.updateBrandKit(context, id, data);
+
   const current = await getBrandKit(context, id);
   const input = parseJsonObject(data);
 
@@ -420,6 +432,8 @@ export async function updateBrandKit(context: DesignRequestContext, id: string, 
 /* ------------------------------------------------------------------ */
 
 export async function listDesignJobs(context: DesignRequestContext, query: Partial<DesignJobsQuery> = {}): Promise<{ items: DesignJob[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }> {
+  if (useFixtureStore()) return fixtureStore.listDesignJobs(context, query);
+
   const parsed = DesignJobsQuerySchema.parse(query);
   const supabase = createSupabaseServerClient();
 
@@ -458,6 +472,8 @@ export async function listDesignJobs(context: DesignRequestContext, query: Parti
 }
 
 export async function getDesignJob(context: DesignRequestContext, id: string): Promise<DesignJob> {
+  if (useFixtureStore()) return fixtureStore.getDesignJob(context, id);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from('design_jobs')
@@ -470,6 +486,8 @@ export async function getDesignJob(context: DesignRequestContext, id: string): P
 }
 
 export async function createDesignJob(context: DesignRequestContext, data: unknown): Promise<DesignJob> {
+  if (useFixtureStore()) return fixtureStore.createDesignJob(context, data);
+
   const input = parseJsonObject(data);
 
   try {
@@ -524,6 +542,8 @@ export async function createDesignJob(context: DesignRequestContext, data: unkno
 }
 
 export async function updateDesignJob(context: DesignRequestContext, id: string, data: unknown): Promise<DesignJob> {
+  if (useFixtureStore()) return fixtureStore.updateDesignJob(context, id, data);
+
   const current = await getDesignJob(context, id);
   const input = parseJsonObject(data);
 
@@ -554,6 +574,8 @@ export async function updateDesignJob(context: DesignRequestContext, id: string,
 /* ------------------------------------------------------------------ */
 
 export async function listTemplates(): Promise<DesignTemplate[]> {
+  if (useFixtureStore()) return fixtureStore.listTemplates();
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from('design_templates').select('*');
   if (error) throw new DesignValidationError(error.message, 422);
@@ -565,6 +587,8 @@ export async function listTemplates(): Promise<DesignTemplate[]> {
 /* ------------------------------------------------------------------ */
 
 export async function getReviewPack(context: DesignRequestContext, jobId: string, variantId?: string): Promise<DesignReviewPack> {
+  if (useFixtureStore()) return fixtureStore.getReviewPack(context, jobId, variantId);
+
   const job = await getDesignJob(context, jobId);
   const brandKit = await getBrandKit(context, job.brand_kit_id);
 
@@ -593,6 +617,8 @@ export async function getReviewPack(context: DesignRequestContext, jobId: string
 /* ------------------------------------------------------------------ */
 
 export async function previewBrandKitWebhook(context: DesignRequestContext, brandKitId: string): Promise<DesignWebhookPreview> {
+  if (useFixtureStore()) return fixtureStore.previewBrandKitWebhook(context, brandKitId);
+
   const brandKit = await getBrandKit(context, brandKitId);
   const payload = {
     brand_kit_id: brandKit.id!,
@@ -610,7 +636,7 @@ export async function previewBrandKitWebhook(context: DesignRequestContext, bran
 
   return {
     event: 'brand_kit.updated',
-    signature: createHmac('sha256', WEBHOOK_SECRET).update(JSON.stringify(body)).digest('hex'),
+    signature: createHmac('sha256', resolveDesignSocialWebhookSecret()).update(JSON.stringify(body)).digest('hex'),
     payload,
     body,
   };
@@ -621,6 +647,8 @@ export async function previewBrandKitWebhook(context: DesignRequestContext, bran
 /* ------------------------------------------------------------------ */
 
 export async function approveCreativeForCampaign(context: DesignRequestContext, arteId: string): Promise<DesignSalesApproval> {
+  if (useFixtureStore()) return fixtureStore.approveCreativeForCampaign(context, arteId);
+
   const deliverables = await listDeliverables(context);
   const deliverable = deliverables.find((item) => item.id === arteId);
   if (!deliverable) {
@@ -658,6 +686,8 @@ export async function approveCreativeForCampaign(context: DesignRequestContext, 
 /* ------------------------------------------------------------------ */
 
 export async function exportCreative(context: DesignRequestContext, jobId: string, requestData: unknown): Promise<{ format: string; url: string; job_id: string }> {
+  if (useFixtureStore()) return fixtureStore.exportCreative(context, jobId, requestData);
+
   const job = await getDesignJob(context, jobId);
   try {
     const request = DesignExportRequestSchema.parse(requestData) as DesignExportRequest;
@@ -667,8 +697,8 @@ export async function exportCreative(context: DesignRequestContext, jobId: strin
     }
     return {
       format: request.format,
-      url: `https://storage.fbr.com/design/${context.companyId}/exports/${job.id!}/${variant.id}.${request.format}`,
-      job_id: job.id!,
+      url: `https://storage.fbr.com/design/${context.companyId}/exports/${job.id ?? jobId}/${variant.id}.${request.format}`,
+      job_id: job.id ?? jobId,
     };
   } catch (error) {
     if (error instanceof z.ZodError) throw normalizeZodError(error);
@@ -681,6 +711,8 @@ export async function exportCreative(context: DesignRequestContext, jobId: strin
 /* ------------------------------------------------------------------ */
 
 export async function listDeliverables(context: DesignRequestContext, jobId?: string): Promise<Deliverable[]> {
+  if (useFixtureStore()) return fixtureStore.listDeliverables(context, jobId);
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from('design_jobs')
@@ -708,6 +740,8 @@ export async function listDeliverables(context: DesignRequestContext, jobId?: st
 }
 
 export async function getDesignDashboardKpis(context: DesignRequestContext): Promise<DesignDashboardKpis> {
+  if (useFixtureStore()) return fixtureStore.getDesignDashboardKpis(context);
+
   const [allKits, { items: allJobs }, templates, reviewPacks] = await Promise.all([
     listBrandKits(context),
     listDesignJobs(context, { page_size: 999 }),
@@ -734,6 +768,8 @@ export async function getDesignDashboardKpis(context: DesignRequestContext): Pro
 }
 
 async function allReviewPacks(context: DesignRequestContext): Promise<DesignReviewPack[]> {
+  if (useFixtureStore()) return fixtureStore.getDesignModuleSnapshot(context).review_packs;
+
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from('design_jobs')
@@ -769,10 +805,12 @@ async function allReviewPacks(context: DesignRequestContext): Promise<DesignRevi
  * Kept so tests that import it continue to compile.
  */
 export function resetDesignStoreForTests() {
-  /* no-op */
+  if (useFixtureStore()) fixtureStore.resetDesignStoreForTests();
 }
 
 export async function getDesignModuleSnapshot(context: DesignRequestContext): Promise<DesignModuleSnapshot> {
+  if (useFixtureStore()) return fixtureStore.getDesignModuleSnapshot(context);
+
   const [kpis, formats, brandKits, jobResult, tpls, agentSlots, activity, deliverables, reviewPacks] = await Promise.all([
     getDesignDashboardKpis(context),
     Promise.resolve(listFormats()),

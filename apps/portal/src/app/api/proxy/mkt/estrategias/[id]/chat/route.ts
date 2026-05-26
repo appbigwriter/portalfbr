@@ -238,22 +238,23 @@ async function loadChatOperationalContext(
   }
 
   const [diagnostico, versoes, copy, leadMagnets, calendario, roadmap] = await Promise.all([
-    await getDiagnosticoByEstrategia(estrategiaId, context),
-    await listVersoes(estrategiaId, context),
-    await listCopyByEstrategia(estrategiaId, context),
-    await listLeadMagnetsByEstrategia(estrategiaId, context),
-    await listCalendarByEstrategia(estrategiaId, context),
-    await listRoadmapByEstrategia(estrategiaId, context),
+    getDiagnosticoByEstrategia(estrategiaId, context),
+    listVersoes(estrategiaId, context),
+    listCopyByEstrategia(estrategiaId, context),
+    listLeadMagnetsByEstrategia(estrategiaId, context),
+    listCalendarByEstrategia(estrategiaId, context),
+    listRoadmapByEstrategia(estrategiaId, context),
   ]);
+  const activeVersion = versoes[0]?.versao ?? resolvedEstrategia.versao ?? 0;
 
   const operationalContext: CachedChatOperationalContext = {
     estrategia: resolvedEstrategia,
     diagnostico,
     versao: versoes[0] ?? null,
-    copy,
-    leadMagnets,
-    calendario,
-    roadmap,
+    copy: filterArtifactsByActiveVersion(copy, activeVersion),
+    leadMagnets: filterArtifactsByActiveVersion(leadMagnets, activeVersion),
+    calendario: filterArtifactsByActiveVersion(calendario, activeVersion),
+    roadmap: filterArtifactsByActiveVersion(roadmap, activeVersion),
   };
 
   await saveMktChatContextCache(estrategiaId, context, operationalContext, CHAT_CONTEXT_CACHE_TTL_MS);
@@ -284,7 +285,24 @@ function isCachedChatOperationalContext(
     && Array.isArray(value.leadMagnets)
     && Array.isArray(value.calendario)
     && Array.isArray(value.roadmap)
+    && areArtifactsScopedToActiveVersion(value.copy, activeVersion)
+    && areArtifactsScopedToActiveVersion(value.leadMagnets, activeVersion)
+    && areArtifactsScopedToActiveVersion(value.calendario, activeVersion)
+    && areArtifactsScopedToActiveVersion(value.roadmap, activeVersion)
   );
+}
+
+function filterArtifactsByActiveVersion<T extends { versao: number }>(items: T[], activeVersion: number): T[] {
+  if (!activeVersion) return items;
+  return items.filter((item) => item.versao === activeVersion);
+}
+
+function areArtifactsScopedToActiveVersion(items: unknown[], activeVersion: number): boolean {
+  if (!activeVersion) return true;
+  return items.every((item) => {
+    if (!item || typeof item !== 'object') return false;
+    return (item as { versao?: unknown }).versao === activeVersion;
+  });
 }
 
 async function enqueueStrategyRefinementFromChat(

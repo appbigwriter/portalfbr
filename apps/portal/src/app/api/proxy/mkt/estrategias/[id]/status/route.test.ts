@@ -154,6 +154,7 @@ describe('MKT strategy status route', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('x-ratelimit-remaining')).toBe('59');
     expect(response.headers.get('cache-control')).toBe('no-cache');
+    expect(chunk).toContain('id: 2026-05-13T10:01:00.000Z');
     expect(chunk).toContain('"stage":"analise"');
     expect(chunk).toContain('"progress":55');
   });

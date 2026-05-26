@@ -11,7 +11,7 @@ function generateSlug(nome: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const serverEnv = getServerEnv();
     const supabase = createClient(serverEnv.SUPABASE_URL, serverEnv.SUPABASE_ANON_KEY);
