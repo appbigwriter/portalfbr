@@ -27,6 +27,7 @@ describe('MKT queue contracts', () => {
       { categoria: 'extracao', status: 'processing' },
       { categoria: 'geracao_estrategia', status: 'done' },
       { categoria: 'report_outputs', status: 'processing' },
+      { categoria: 'mir_generation', status: 'pending' },
       { categoria: 'copy', status: 'failed' },
       { categoria: 'calendario', status: 'pending', next_attempt_at: '2026-05-14T10:00:30.000Z' },
       { categoria: 'export', status: 'processing' },
@@ -34,7 +35,7 @@ describe('MKT queue contracts', () => {
     ], now);
 
     expect(status['mkt:upload']).toEqual({ pending: 1, ready: 1, delayed: 0, processing: 1, done: 0, failed: 0 });
-    expect(status['mkt:estrategia']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 1, done: 1, failed: 0 });
+    expect(status['mkt:estrategia']).toEqual({ pending: 1, ready: 1, delayed: 0, processing: 1, done: 1, failed: 0 });
     expect(status['mkt:copy']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 0, done: 0, failed: 1 });
     expect(status['mkt:calendario']).toEqual({ pending: 1, ready: 0, delayed: 1, processing: 0, done: 0, failed: 0 });
     expect(status['mkt:export']).toEqual({ pending: 0, ready: 0, delayed: 0, processing: 1, done: 0, failed: 0 });

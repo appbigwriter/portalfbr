@@ -106,13 +106,39 @@ export function MarketingIngestReport() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ versao: currentVersao?.versao ?? 1 }),
       });
-      if (res.ok) {
+      if (res.status === 202) {
+        setPolling(true);
+        startPolling();
+      } else if (res.ok) {
         const data = await res.json();
-        setMir(data.mir);
+        if (data.mir) setMir(data.mir);
       }
     } catch { /* ignore */ }
     finally { setGenerating(false); }
   };
+
+  const [polling, setPolling] = useState(false);
+
+  const startPolling = useCallback(() => {
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/proxy/mkt/estrategias/${id}/mir`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.mir) {
+            setMir(data.mir);
+            setPolling(false);
+            clearInterval(interval);
+          }
+        }
+      } catch { /* ignore */ }
+    }, 3000);
+
+    setTimeout(() => {
+      clearInterval(interval);
+      setPolling(false);
+    }, 120000);
+  }, [id]);
 
   if (loading) return <main className="mkt-shell fbr-shared-theme"><p>Carregando...</p></main>;
 
@@ -153,9 +179,9 @@ export function MarketingIngestReport() {
           <button
             className="mkt-cta-btn"
             onClick={handleGenerate}
-            disabled={generating}
+            disabled={generating || polling}
           >
-            {generating ? 'Gerando MIR...' : 'Gerar MIR'}
+            {polling ? 'Gerando MIR... (aguardando worker)' : generating ? 'Enfileirando...' : 'Gerar MIR'}
           </button>
         )}
       </section>
@@ -164,9 +190,18 @@ export function MarketingIngestReport() {
         <section className="mkt-section">
           <header>
             <p>MIR</p>
-            <h2>Nenhum MIR gerado ainda</h2>
+            <h2>{polling ? 'Gerando MIR...' : 'Nenhum MIR gerado ainda'}</h2>
           </header>
-          <p>O Marketing Ingest Report sintetiza todas as direcoes de captacao de leads frios para alimentar o CRM. Clique em &quot;Gerar MIR&quot; para criar o relatorio a partir da estrategia atual.</p>
+          {polling ? (
+            <div className="mkt-progress">
+              <div className="mkt-progress-bar">
+                <div className="mkt-progress-fill" style={{ width: '60%' }} />
+              </div>
+              <p>O worker esta processando a geracao do MIR. Isso pode levar ate 2 minutos.</p>
+            </div>
+          ) : (
+            <p>O Marketing Ingest Report sintetiza todas as direcoes de captacao de leads frios para alimentar o CRM. Clique em &quot;Gerar MIR&quot; para criar o relatorio a partir da estrategia atual.</p>
+          )}
           <div className="mkt-mir-preview-grid">
             <div className="mkt-mir-preview-card">
               <span>📧</span>

@@ -17,6 +17,7 @@ export const MKT_RATE_LIMITS: Record<string, MktRateLimitConfig> = {
   chat: { windowMs: 60_000, maxRequests: 10 },
   export: { windowMs: 60_000, maxRequests: 10 },
   generacao: { windowMs: 60_000, maxRequests: 5 },
+  mir: { windowMs: 60_000, maxRequests: 5 },
   observability: { windowMs: 60_000, maxRequests: 60 },
 };
 

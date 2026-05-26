@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetClickStoreForTests } from '@/lib/click/store';
+import { processMirGeneration } from '@/lib/mkt/workers/mir';
 import { processReportOutputs } from '@/lib/mkt/workers/report-outputs';
 
 const estrategiaId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -170,6 +171,10 @@ vi.mock('@/lib/mkt/workers/report-outputs', () => ({
   processReportOutputs: vi.fn(),
 }));
 
+vi.mock('@/lib/mkt/workers/mir', () => ({
+  processMirGeneration: vi.fn(),
+}));
+
 vi.mock('@/lib/mkt/store-db', () => ({
   getEstrategia: async () => ({
     id: estrategiaId,
@@ -304,6 +309,7 @@ describe('MKT worker export bridge contract', () => {
     mocks.selects = [];
     mocks.claimSucceeds = true;
     mocks.clickAudit = [];
+    vi.mocked(processMirGeneration).mockClear();
     vi.mocked(processReportOutputs).mockClear();
     delete process.env.MKT_CLICK_BRIDGE_URL;
     process.env.CRON_SECRET = 'test-secret';
@@ -628,6 +634,55 @@ describe('MKT worker export bridge contract', () => {
         id: 'job-report-outputs-1',
         categoria: 'report_outputs',
         payload: expect.objectContaining({ project_id: 'project-1', versao: 2 }),
+      }),
+      { companyId: empresaId, userId: 'worker', moduleSource: 'worker' },
+    );
+    expect(mocks.updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'processing', tentativas: 1 }),
+        }),
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'done', updated_at: expect.any(String) }),
+        }),
+      ]),
+    );
+  });
+
+  it('processes MIR generation jobs through the persisted worker path', async () => {
+    mocks.jobs[0] = {
+      id: 'job-mir-1',
+      empresa_id: empresaId,
+      estrategia_id: estrategiaId,
+      categoria: 'mir_generation',
+      status: 'pending',
+      tentativas: 0,
+      max_tentativas: 3,
+      next_attempt_at: '2026-05-14T09:59:55.000Z',
+      payload: {
+        versao: 2,
+        gerado_por: userId,
+      },
+    };
+
+    const worker = await import('./route');
+    const response = await worker.POST(
+      new Request('http://localhost/api/proxy/mkt/worker', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-secret' },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ processed: 1, ids: ['job-mir-1'] });
+    expect(processMirGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'job-mir-1',
+        categoria: 'mir_generation',
+        payload: expect.objectContaining({ versao: 2, gerado_por: userId }),
       }),
       { companyId: empresaId, userId: 'worker', moduleSource: 'worker' },
     );

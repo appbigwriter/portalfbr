@@ -1033,6 +1033,17 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 78 arquivos passados, 1 skipado, 312 testes passados e 9 skipados.
 - Parcial/blocker atualizado: MKT segue sem blocker novo. Sales media kit avancou de artefato sincrono para job persistido observavel, mas ainda precisa conteudo completo de secoes PRD/dados reais, lifecycle/anomalias, Design -> Sales e signoff amplo.
 
+## Evidencia de execucao - 2026-05-26 - MIR em fila persistida MKT
+
+- Ordem obrigatoria MKT revalidada primeiro: `strategy.exported` passou no contrato configurado rota/store/audit real do Click sem `skipped`; chat contextual passou com diagnostico, estrategia, copy/captacao, calendario, roadmap e SSE consistente.
+- Gap operacional fechado: `mir_generation` agora e uma categoria aceita pela constraint persistida de `mkt_processing_jobs`, aparece na fila `mkt:estrategia`, e o worker processa o job via `processMirGeneration`.
+- Endpoint MIR: `POST /api/proxy/mkt/estrategias/{id}/mir` agora enfileira o job, retorna `job_id` e usa rate limit persistente escopado por usuario/empresa/estrategia; `GET` segue lendo o MIR persistido da versao ativa.
+- UI/build: a pagina `/mkt/estrategias/{id}/mir` foi corrigida para importar `mkt.css` pelo caminho correto, desbloqueando o build amplo.
+- Evidencia focada: bridge PASS com 2 testes; chat PASS com 32 testes; migration/fila/worker/rota MIR PASS com 23 testes.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat/MIR/worker PASS com 57 testes; focused eslint PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS.
+- Resultado de `npm.cmd test`: portal reportou 79 arquivos passados, 1 skipado, 317 testes passados e 9 skipados.
+- Parcial/blocker atualizado: MKT nao ganhou blocker novo; proximo foco objetivo volta para os modulos remanescentes do backlog, principalmente Click/Sales/Leads/Redacao/Design/Social/Finance conforme stories 4.x.
+
 ## Resultado esperado
 
 Ao final desta fila, o portal terá:
