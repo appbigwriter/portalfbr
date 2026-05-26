@@ -1039,9 +1039,9 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Gap operacional fechado: `mir_generation` agora e uma categoria aceita pela constraint persistida de `mkt_processing_jobs`, aparece na fila `mkt:estrategia`, e o worker processa o job via `processMirGeneration`.
 - Endpoint MIR: `POST /api/proxy/mkt/estrategias/{id}/mir` agora enfileira o job, retorna `job_id` e usa rate limit persistente escopado por usuario/empresa/estrategia; `GET` segue lendo o MIR persistido da versao ativa.
 - UI/build: a pagina `/mkt/estrategias/{id}/mir` foi corrigida para importar `mkt.css` pelo caminho correto, desbloqueando o build amplo.
-- Evidencia focada: bridge PASS com 2 testes; chat PASS com 32 testes; migration/fila/worker/rota MIR PASS com 23 testes.
-- Evidencia combinada: recorte obrigatorio MKT bridge/chat/MIR/worker PASS com 57 testes; focused eslint PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS.
-- Resultado de `npm.cmd test`: portal reportou 79 arquivos passados, 1 skipado, 317 testes passados e 9 skipados.
+- Evidencia focada: bridge PASS com 2 testes; chat PASS com 32 testes; worker MIR real PASS com 1 teste; recorte MIR/worker/fila/SSE/status/migrations PASS dentro da recut combinada.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat/MIR/worker PASS com 72 testes; focused eslint PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS.
+- Resultado de `npm.cmd test`: portal reportou 80 arquivos passados, 1 skipado, 318 testes passados e 9 skipados.
 - Parcial/blocker atualizado: MKT nao ganhou blocker novo; proximo foco objetivo volta para os modulos remanescentes do backlog, principalmente Click/Sales/Leads/Redacao/Design/Social/Finance conforme stories 4.x.
 
 ## Resultado esperado

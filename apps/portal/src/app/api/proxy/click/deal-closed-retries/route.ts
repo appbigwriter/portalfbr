@@ -3,9 +3,8 @@ import { processDueDealClosedRetries } from '@/lib/click/store';
 
 export async function POST(request: Request) {
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET || 'dev-secret'}` && process.env.NODE_ENV !== 'development') {
-    return Response.json({ message: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = validateRetryWorkerAuth(authHeader);
+  if (authError) return authError;
 
   const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
@@ -25,4 +24,22 @@ export async function POST(request: Request) {
   } catch (error) {
     return jsonError(error);
   }
+}
+
+function validateRetryWorkerAuth(authHeader: string | null): Response | null {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  if (!cronSecret && !isDevelopment) {
+    return Response.json({
+      code: 'CLICK_RETRY_WORKER_SECRET_NOT_CONFIGURED',
+      message: 'CRON_SECRET is required to run Click deal.closed retries outside development.',
+    }, { status: 503 });
+  }
+
+  if (!isDevelopment && authHeader !== `Bearer ${cronSecret}`) {
+    return Response.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
+  return null;
 }

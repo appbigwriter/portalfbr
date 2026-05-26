@@ -77,7 +77,7 @@ Concluido no estado atual conhecido. A automacao fechou MKT com gates verdes e e
 - Worker MKT agora falha fechado fora de development quando `CRON_SECRET` esta ausente, sem aceitar `Bearer dev-secret` nem selecionar/mutar jobs; recorte worker passou com 8 testes, recorte bridge/chat/SSE/fila/worker passou com 56 testes e gates amplos `lint`/`typecheck`/`test`/`build` passaram.
 - Worker MKT standalone agora tambem nao assume `http://localhost/api/proxy/mkt/worker` fora de development; resolve `MKT_WORKER_URL` ou base URL configurada da aplicacao e falha fechado antes de chamar a rota persistida se a URL produtiva faltar. Evidencia: recorte bridge/chat/SSE/fila/worker passou com 58 testes; gates amplos `lint`/`typecheck`/`test` passaram com portal 75 arquivos/307 testes verdes.
 - Dashboard MKT nao exibe mais contagem aleatoria de acoes em projetos acompanhados; a tabela usa `versao` persistida como contagem auditavel de snapshots e o teste bloqueia reintroducao de `Math.random()` nessa superficie. Evidencia: recorte bridge/chat/fila/SSE/worker/dashboard passou com 55 testes; gates amplos `lint`, `typecheck`, `test` e `build` passaram, com portal reportando 76 arquivos/308 testes verdes e 1 arquivo de integracao Supabase skipado por configuracao.
-- MIR agora roda no runtime operacional persistido: `POST /api/proxy/mkt/estrategias/{id}/mir` enfileira `mir_generation`, a constraint de `mkt_processing_jobs` aceita a categoria, a fila agrega em `mkt:estrategia`, e o worker conclui o job com status observavel. Evidencia: recorte bridge/chat/MIR/worker passou com 57 testes; gates amplos `lint`, `typecheck`, `test` e `build` passaram, com portal reportando 79 arquivos/317 testes verdes e 1 arquivo de integracao Supabase skipado por configuracao.
+- MIR agora roda no runtime operacional persistido: `POST /api/proxy/mkt/estrategias/{id}/mir` enfileira `mir_generation`, a constraint de `mkt_processing_jobs` aceita a categoria, a fila agrega em `mkt:estrategia`, e o worker conclui o job com status observavel. Evidencia: recorte bridge/chat/MIR/worker passou com 72 testes, incluindo teste direto do worker real para `mir_report`, action log e SSE; gates amplos `lint`, `typecheck`, `test` e `build` passaram, com portal reportando 80 arquivos/318 testes verdes e 1 arquivo de integracao Supabase skipado por configuracao.
 - `queue-status` separa jobs persistidos `pending` entre `ready` e `delayed`, tornando backoff/retry observavel sem depender de memoria de processo.
 - Runtime MKT de workers/importer alinhado ao `store-db` persistido; novo `runtime-imports.test.ts` bloqueia reintroduzir imports do store legado nesses caminhos.
 - Rate limit transversal: auth login, auth forgot-password, MKT e trigger de agentes Click agora usam `persistent-rate-limit.ts` fail-closed em Supabase; `checkRateLimit` process-local ficou sem consumidores de producao.
@@ -200,13 +200,14 @@ Parcial. Integracoes `MKT -> Click`, `Leads -> Click` e `Click -> Sales` possuem
 - Documentos/archive: persistencia API/store/UI validada em 2026-05-20 e registrada na matriz Click.
 - Route import guards: varredura de todas as rotas `api/proxy/click/**/route.ts` validada em 2026-05-20 contra fixtures, Supabase direto e bypass de contexto; manter como regressao permanente.
 - Tarefas/KPIs: recorte de 2026-05-20 fechou lifecycle de tarefas e derivacao KPI persistida na matriz Click.
+- Retry worker `deal.closed`: em 2026-05-26, `POST /api/proxy/click/deal-closed-retries` deixou de aceitar fallback produtivo `dev-secret`; sem `CRON_SECRET` fora de development retorna 503 antes de processar retries. Evidencia: recorte obrigatório MKT bridge/chat + Click retry PASS com 46 testes; gates amplos `lint`, `typecheck`, `test` e `build` PASS.
 - Produzir matriz final de conformidade Click: matriz atual registrada em `docs/stories/3.2.3.fbr-click-agents-cross-module-final-matrix.md`, mas ainda sem signoff final por linhas parciais e gates amplos vermelhos.
 
 ### Integracoes pendentes ou a revalidar
 
 - `Leads -> Click`: validar ponta a ponta com lead real do modulo Leads.
 - `MKT -> Click`: manter contrato `strategy.exported` ja validado.
-- `Click -> Sales`: contrato `deal.closed` ja validado em recorte, com agendamento e executor de retry persistido; ja entrou na matriz Click atual, aguardando signoff final.
+- `Click -> Sales`: contrato `deal.closed` ja validado em recorte, com agendamento e executor de retry persistido; retry worker agora falha fechado sem `CRON_SECRET` em producao; ja entrou na matriz Click atual, aguardando signoff final.
 - Teste legado `apps/portal/src/app/api/proxy/click/click-routes.test.ts` foi reescrito em 2026-05-20 para usar fake persistente sandbox-stable, sem acesso Supabase/Auth externo.
 
 ### Criterio de fechamento

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   processDueDealClosedRetries: vi.fn(),
@@ -43,6 +43,10 @@ describe('Click deal.closed retry worker route', () => {
     process.env.CRON_SECRET = 'test-secret';
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('requires cron authorization before executing retries', async () => {
     const { POST } = await import('./route');
 
@@ -53,6 +57,31 @@ describe('Click deal.closed retry worker route', () => {
     );
 
     expect(response.status).toBe(401);
+    expect(mocks.processDueDealClosedRetries).not.toHaveBeenCalled();
+  });
+
+  it('fails closed before processing retries when CRON_SECRET is missing outside development', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    delete process.env.CRON_SECRET;
+    const { POST } = await import('./route');
+
+    const response = await POST(
+      new Request('http://localhost/api/proxy/click/deal-closed-retries', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer dev-secret',
+          'x-user-id': '6d25339f-b3df-4984-8ba5-d4d18d61d9c3',
+          'x-workspace-id': '11111111-1111-4111-8111-111111111111',
+        },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body).toEqual({
+      code: 'CLICK_RETRY_WORKER_SECRET_NOT_CONFIGURED',
+      message: 'CRON_SECRET is required to run Click deal.closed retries outside development.',
+    });
     expect(mocks.processDueDealClosedRetries).not.toHaveBeenCalled();
   });
 
