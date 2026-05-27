@@ -37,8 +37,8 @@ export async function consumePersistentRateLimit(
     };
   } catch {
     return {
-      allowed: true,
-      remaining: config.maxRequests,
+      allowed: false,
+      remaining: 0,
       resetAt: Date.now() + config.windowMs,
       source: 'supabase',
       unavailable: true,

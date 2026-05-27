@@ -35,7 +35,7 @@ describe('consumePersistentRateLimit', () => {
     });
   });
 
-  it('fails open when the persistent limiter is unavailable', async () => {
+  it('fails closed when the persistent limiter is unavailable', async () => {
     supabaseMocks.rpc.mockReturnValue({
       single: async () => ({
         data: null,
@@ -45,6 +45,6 @@ describe('consumePersistentRateLimit', () => {
 
     await expect(consumePersistentRateLimit('auth:login:127.0.0.1', { windowMs: 60_000, maxRequests: 5 }))
       .resolves
-      .toMatchObject({ allowed: true, remaining: 5, source: 'supabase', unavailable: true });
+      .toMatchObject({ allowed: false, remaining: 0, source: 'supabase', unavailable: true });
   });
 });
