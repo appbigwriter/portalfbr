@@ -3,6 +3,8 @@ import { getDashboardKpisDb, listSystemPipelineStagesDb } from '@/lib/leads/stor
 import { LeadsShell } from './_components/LeadsShell';
 import './leads.css';
 
+export const dynamic = 'force-dynamic';
+
 export default async function LeadsPage() {
   const context = await getLeadsPageContext();
   const kpis = await getDashboardKpisDb(context);

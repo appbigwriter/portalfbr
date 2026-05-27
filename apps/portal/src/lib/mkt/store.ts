@@ -232,6 +232,7 @@ export async function approveDiagnostico(estrategiaId: string, userId: string, c
   }).eq('id', diag.id).select().single();
   
   if (error) throw new Error(error.message);
+  await invalidateMktChatContextCache(estrategiaId);
   return data as MktDiagnostico;
 }
 

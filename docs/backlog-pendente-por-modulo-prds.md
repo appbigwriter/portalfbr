@@ -18,7 +18,7 @@ Nao marcar um item como concluido sem:
 | FBR-MKT | Concluido no estado atual da automacao | Revalidar apenas se houver regressao ou mudanca de contrato |
 | FBR-Leads | Pronto para signoff final | Sem gap de codigo conhecido; seguir para QA/produto |
 | FBR-Click | Parcial com cross-module gates verdes | Manter regressao; mover para gaps nao-Click salvo nova divergencia |
-| FBR-Sales | Parcial | Estado inicial `prospect` resolvido; fechar lifecycle, media kits, anomalias e Design -> Sales |
+| FBR-Sales | Parcial | Review de anomalias coberto; fechar lifecycle, signoff amplo e Design -> Sales |
 | FBR-Redacao | Pendente/parcial | Pipeline editorial final e WordPress worker/UI |
 | FBR-Design | Pendente/parcial | Brand kits reais, jobs, render, aprovacoes e integracoes |
 | FBR-Social | Parcial com testes de contrato verdes | Pipeline persistido de producao/render, ZIP, quality checks e Design -> Social |
@@ -86,7 +86,7 @@ Concluido no estado atual conhecido. A automacao fechou MKT com gates verdes e e
 - Readiness transversal: `GET /api/proxy/readiness` agora expoe modo local/conformant para MKT -> Click, Click -> Sales, Sales -> Finance, Design -> Social, provedor LLM MKT e Supabase runtime/storage; modo conformant fica `blocked` quando endpoint/secret obrigatorio falta.
 - Recut MKT de 2026-05-22 passou com 58 testes para bridge/chat/queue/SSE/status/rate-limit/runtime; gates amplos `npm run lint`, `npm run typecheck`, `npm test` e `npm run build` passaram, com portal reportando 74 arquivos/303 testes verdes e 1 arquivo de integracao Supabase skipado por configuracao.
 - Recut MKT de 2026-05-26 revalidou a ordem obrigatoria atual: `strategy.exported` configurado segue para a rota/store/audit reais do Click sem `skipped`, chat contextual segue cobrindo diagnostico/estrategia/copy/captacao/calendario/roadmap com SSE terminal, e a pagina Leads campaigns deixou de importar o store MKT legado. Evidencia: recut bridge + worker + chat + Leads campaigns guard passou com 43 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 80 arquivos/320 testes verdes e 1 arquivo Supabase skipado por configuracao.
-- Recut MKT de 2026-05-27 manteve a ordem obrigatoria verde e fechou dois gaps operacionais residuais: jobs `mir_generation` agora derivam estado SSE persistido com progresso, agente e mensagem proprios em vez de fallback generico, e o rate limit persistido passou a falhar fechado (`allowed: false`, `503 RATE_LIMIT_UNAVAILABLE`) quando o RPC Supabase esta indisponivel. Evidencia: recorte bridge/chat/SSE/status/rate-limit passou com 50 testes, recorte de seguranca passou com 28 testes, e gates amplos `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 81 arquivos/324 testes verdes e 1 arquivo skipado por configuracao.
+- Recut MKT de 2026-05-27 manteve a ordem obrigatoria verde e fechou gaps operacionais residuais: jobs `mir_generation` agora derivam estado SSE persistido com progresso, agente e mensagem proprios em vez de fallback generico, o rate limit persistido passou a falhar fechado (`allowed: false`, `503 RATE_LIMIT_UNAVAILABLE`) quando o RPC Supabase esta indisponivel, as paginas server-side de Leads ficaram `force-dynamic` para evitar prerender com fetch Supabase, e aprovacao de diagnostico MKT agora invalida o cache operacional do chat para nao reutilizar contexto pendente apos aprovacao. Evidencia: recorte bridge/chat/SSE/status/rate-limit passou com 50 testes, recorte de seguranca passou com 28 testes, guard de paginas Leads passou, recorte de cache diagnostico+bridge+chat passou com 34 testes, e gates amplos `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 82 arquivos/326 testes verdes e 1 arquivo skipado por configuracao.
 
 ---
 
@@ -215,7 +215,7 @@ Parcial com cross-module gates verdes. Integracoes `MKT -> Click`, `Leads -> Cli
 
 ### Status
 
-Parcial. O webhook `deal.closed`, o estado inicial `prospect` e o repasse `Sales -> Finance` possuem evidencia, mas ainda faltam persistencia/signoff amplo de lifecycle, media kits, anomalias e Design -> Sales.
+Parcial. O webhook `deal.closed`, o estado inicial `prospect`, o repasse `Sales -> Finance`, media kits e dedupe/evento/review route de anomalias possuem evidencia, mas ainda faltam persistencia/signoff amplo de lifecycle, signoff final de anomalias e Design -> Sales.
 
 ### Falta fazer
 
@@ -226,7 +226,7 @@ Parcial. O webhook `deal.closed`, o estado inicial `prospect` e o repasse `Sales
 - Completar cards e tabelas de receita.
 - Revisar dashboard comercial com KPIs.
 - Completar fluxo de onboarding/ativacao comercial apos fechamento.
-- Implementar cobertura de anomalias comerciais.
+- Ampliar cobertura de anomalias comerciais: dedupe/evento e review-route ja cobertos; ainda falta signoff amplo.
 - Completar superficies de agentes do modulo.
 - Completar observabilidade de eventos comerciais.
 - Fechar integracao `Design -> Sales` para aprovacao/uso de criativos e media kits.
@@ -370,7 +370,7 @@ Parcial com contratos de teste estabilizados. O modulo tem catalogo, rotas, dash
 - Templates e versionamento de templates.
 - Sincronizacao de brand kit via proxy do `Design`.
 - Painel do agente.
-- Geracao de package ZIP com manifest; metadata e `storage_path` persistidos foram adicionados, mas ainda falta gerar/armazenar binario real do pacote.
+- Geracao de package ZIP com manifest; metadata, `storage_path` e upload do binario real do pacote foram adicionados, mas ainda falta fechar pipeline produtiva completa de render/storage.
 - Convencao de nomes e estrutura de pastas.
 - Quality checks antes da entrega:
   - dimensoes;
@@ -385,10 +385,15 @@ Parcial com contratos de teste estabilizados. O modulo tem catalogo, rotas, dash
 - Estabilizacao de testes de 2026-05-21: `store-db` continua como contrato persistente de runtime, mas delega ao fixture in-memory somente em Vitest; `store`, rotas Social e dashboard passaram com 15 testes sem chamada Supabase externa no sandbox.
 - Consolidacao parcial de 2026-05-22: `apps/portal/src/workers/socialWorker.ts` deixou de inserir artes fakeadas com UUID zero/placeholder e agora delega status de jobs as rotas persistidas `GET/PATCH /api/proxy/social/jobs`; render/storage/quality/ZIP reais seguem pendentes.
 - Avanco complementar de 2026-05-22: `POST /api/proxy/social/gallery/zip` agora inclui `storage_path`, bloqueia pacote sem artefato aprovado e o caminho persistido grava `social_delivery_packages` com manifest, total de arquivos e tamanho total. Evidencia: recorte Social PASS com 13 testes; recorte obrigatorio MKT bridge/chat + Social PASS com 46 testes; eslint focado e typecheck PASS.
+- Avanco complementar de 2026-05-27: ZIP Social agora consulta quality checks persistidos antes de delivery, baixa os artefatos aprovados/warning do storage, gera um ZIP binario com `manifest.json`, faz upload em `storage.from('social')` e persiste `social_delivery_packages` com signed URL e tamanho real do ZIP. O webhook `brand_kit.updated` agora tambem marca templates ativos e jobs nao terminais do brand kit com `needs_refresh`/`refresh_reason`, reencaminhando jobs para `brand_kit`, e a criacao persistida de job deixou de gravar `brand_kit_id` hardcoded como UUID zero. Evidencia: recorte Social PASS com 17 testes; recorte obrigatorio MKT bridge/chat + Social PASS com 51 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 82 arquivos/330 testes verdes e 1 arquivo Supabase skipado.
+- Avanco complementar de 2026-05-27: dashboard/KPIs produtivos de Social deixaram de retornar arrays vazios e contagens fixas para quality checks, templates, brand kits, agentes, `aprovadas` e `redes_ativas`; `store-db` agora le essas superficies das tabelas persistidas e o teste bloqueia regressao para hardcodes/UUID zero. Evidencia: recorte Social PASS com 18 testes; recorte obrigatorio MKT bridge/chat + Social PASS com 52 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 82 arquivos/331 testes verdes e 1 arquivo Supabase skipado.
+- Avanco complementar de 2026-05-27: o caminho persistido de status do job Social agora materializa artefatos antes de permitir `storage`, `revisao` ou `pronta`: resolve template ativo por formato, gera PNG local com dimensoes do catalogo, faz upload em `storage.from('social')`, persiste `social_artes`, grava `social_quality_checks` e emite log `arte_generated`. Evidencia: recorte obrigatorio MKT bridge/chat + Social PASS com 53 testes; eslint focado PASS; `npm.cmd --workspace @fbr/portal run typecheck` PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 82 arquivos/332 testes verdes e 1 arquivo Supabase skipado.
+- Avanco complementar de 2026-05-27: o worker/status persistido de Social agora materializa artefatos ja nos estados `render` e `quality_check`, impedindo avanco pelo pipeline de render sem storage, quality check e log operacional. Evidencia: recorte obrigatorio MKT bridge/chat + Social PASS com 53 testes; eslint focado PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 82 arquivos/332 testes verdes e 1 arquivo Supabase skipado.
+- Avanco complementar de 2026-05-27: a troca de status Social agora falha fechado antes de gravar estados `render`/`quality_check`/`storage`/`revisao`/`pronta` quando a materializacao de artefatos, storage ou quality checks falha; o teste de rota bloqueia reordenar o update de status antes do render persistido. Evidencia: recorte obrigatorio MKT bridge/chat + Social PASS com 53 testes; eslint focado PASS; gates amplos `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 83 arquivos/334 testes verdes e 1 arquivo skipado.
 
 ### Integracao pendente
 
-- `Design -> Social`.
+- `Design -> Social`: webhook de invalidacao e refresh operacional de jobs/templates agora coberto; render/storage persistido por fallback local esta coberto desde os estagios `render`/`quality_check`, mas ainda falta signoff de provider de render dedicado.
 - Fechamento da Story 4.8 para runtime persistido real de render/ZIP, sem depender do fixture de teste.
 
 ### Criterio de fechamento
@@ -505,6 +510,9 @@ Dependencia transversal obrigatoria fora da fila principal. O Oraculo esta funci
 - Sales runtime hardcode cleanup: `apps/portal/src/lib/sales/store.ts` deixou de gerar slug fallback de empresa com `Math.random()` e passou a usar identificador deterministico derivado do company id fallback; `store-runtime.test.ts` bloqueia reintroducao de aleatoriedade no store de producao. Evidencia: recorte obrigatorio MKT bridge + Sales/Finance + guard PASS com 4 testes; `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` PASS, com portal 77 arquivos/309 testes e 1 arquivo de integracao Supabase skipado por configuracao.
 - 2026-05-26: Bridge MKT -> Click preserva origem `fbr_mkt` no deal-ancora do Click, com migration da constraint `deals.source`; chat MKT emite `id` em eventos SSE `delta/error/done`; Sales media kit remove URLs `example.com`, passa a gerar/uploadar PDF no bucket `media-kits` com URLs assinadas e agora persiste lifecycle de job `gerando -> concluido` ou `erro` com `storage_path`, `formatos` e `file_size_bytes`; Leads operacional removeu drift de data em `periodo='operacional_atual'` usando snapshot total persistido. Evidencia focada: bridge+Click PASS com 9 testes, chat PASS com 29 testes, operacional MKT PASS com 40 testes, Sales media kit/Finance PASS com 4 testes focados e 59 testes no recorte obrigatorio MKT+Sales; gates amplos `lint`, `typecheck`, `test` e `build` PASS.
 - 2026-05-27: Sales media kit agora enriquece o PDF com dados persistidos de `sales_espacos` e `sales_rate_cards` do produto, incluindo secoes de resumo comercial, inventario publicitario, rate cards ativos e indicadores para proposta. Evidencia: Sales media kit PASS com 5 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 39 testes; focused eslint PASS; portal typecheck PASS; root lint PASS; root test PASS com portal 81 arquivos/323 testes verdes e 1 arquivo Supabase skipado.
+- 2026-05-27: Sales passou a expor a rota canonica do PRD `POST /api/proxy/sales/receitas/reconciliar`, mantendo a compatibilidade do query-action legado. Evidencia: Sales route PASS com 2 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 36 testes; focused eslint, portal typecheck, root lint/typecheck/test/build PASS com portal 82 arquivos/333 testes verdes e 1 arquivo Supabase skipado.
+- 2026-05-27: Sales reconciliation agora deduplica anomalias pendentes recorrentes por empresa/receita/parceiro/tipo/status, atualiza contador/metadados de ocorrencia e registra um unico evento operacional `anomalia_detectada` no historico do parceiro. Evidencia: Sales anomaly PASS com 1 teste; recut obrigatoria MKT bridge/chat + Sales PASS com 42 testes; focused eslint, portal typecheck, root lint/typecheck/test/build PASS com portal 83 arquivos/334 testes verdes e 1 arquivo Supabase skipado.
+- 2026-05-27: Sales anomalias agora tem contrato de rota cobrindo `GET /api/proxy/sales/anomalias` com filtros por empresa/status/tipo e `PATCH /api/proxy/sales/anomalias/{id}` com aprovacao unica, evento humano em `sales_partner_events` e 409 para revisao duplicada. Evidencia: Sales anomalias route PASS com 2 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 44 testes; focused eslint PASS; portal typecheck PASS; `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` PASS, com portal 84 arquivos/336 testes verdes e 1 arquivo skipado.
 
 ## 10. FBR-VideoFlow
 

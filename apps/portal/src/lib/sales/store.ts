@@ -1200,7 +1200,7 @@ export async function runReconciliation(context: SalesRequestContext): Promise<R
   const PAYMENT_WINDOW_DAYS = 5;
 
   const supabase = getServiceSupabase();
-  const { companyId } = await resolveUuids(context);
+  const { companyId, userId } = await resolveUuids(context);
 
   let processadas = 0;
   let reconciliadas = 0;
@@ -1237,7 +1237,7 @@ export async function runReconciliation(context: SalesRequestContext): Promise<R
         created_at: now(),
       };
 
-      await supabase.from('sales_anomalies').insert(anomaly);
+      await upsertRecurringSalesAnomaly(supabase, anomaly, userId, false);
       anomaliasEncontradas++;
       continue;
     }
@@ -1281,7 +1281,7 @@ export async function runReconciliation(context: SalesRequestContext): Promise<R
           created_at: now(),
         };
 
-        await supabase.from('sales_anomalies').insert(anomaly);
+        await upsertRecurringSalesAnomaly(supabase, anomaly, userId);
         anomaliasEncontradas++;
       } else {
         await supabase
@@ -1324,7 +1324,7 @@ export async function runReconciliation(context: SalesRequestContext): Promise<R
           created_at: now(),
         };
 
-        await supabase.from('sales_anomalies').insert(anomaly);
+        await upsertRecurringSalesAnomaly(supabase, anomaly, userId);
         anomaliasEncontradas++;
       }
     }
@@ -1335,6 +1335,85 @@ export async function runReconciliation(context: SalesRequestContext): Promise<R
     reconciliadas,
     anomalias_encontradas: anomaliasEncontradas,
   };
+}
+
+async function upsertRecurringSalesAnomaly(
+  supabase: ReturnType<typeof getServiceSupabase>,
+  anomaly: Record<string, unknown>,
+  userId: string,
+  recordPartnerEvent = true,
+): Promise<void> {
+  const { data: existing, error: existingError } = await supabase
+    .from('sales_anomalies')
+    .select('id, metadata, score, severidade')
+    .eq('company_id', anomaly.company_id)
+    .eq('receita_id', anomaly.receita_id)
+    .eq('parceiro_id', anomaly.parceiro_id)
+    .eq('tipo', anomaly.tipo)
+    .eq('status', 'pendente_revisao')
+    .maybeSingle();
+
+  if (existingError) throw new Error(existingError.message);
+
+  if (existing) {
+    const currentMetadata = typeof existing.metadata === 'object' && existing.metadata !== null
+      ? existing.metadata as Record<string, unknown>
+      : {};
+    const occurrenceCount = Number(currentMetadata.ocorrencias ?? 1);
+    const { error: updateError } = await supabase
+      .from('sales_anomalies')
+      .update({
+        descricao: anomaly.descricao,
+        severidade: compareAnomalySeverity(String(existing.severidade), String(anomaly.severidade)),
+        score: Math.max(Number(existing.score ?? 0), Number(anomaly.score ?? 0)),
+        metadata: {
+          ...currentMetadata,
+          ...(typeof anomaly.metadata === 'object' && anomaly.metadata !== null ? anomaly.metadata as Record<string, unknown> : {}),
+          ocorrencias: occurrenceCount + 1,
+          ultima_ocorrencia_em: now(),
+        },
+      })
+      .eq('id', existing.id);
+
+    if (updateError) throw new Error(updateError.message);
+    return;
+  }
+
+  const { error: insertError } = await supabase.from('sales_anomalies').insert({
+    ...anomaly,
+    metadata: {
+      ...(typeof anomaly.metadata === 'object' && anomaly.metadata !== null ? anomaly.metadata as Record<string, unknown> : {}),
+      ocorrencias: 1,
+      primeira_ocorrencia_em: anomaly.created_at,
+      ultima_ocorrencia_em: anomaly.created_at,
+    },
+  });
+  if (insertError) throw new Error(insertError.message);
+
+  if (recordPartnerEvent && typeof anomaly.parceiro_id === 'string') {
+    const { error: eventError } = await supabase.from('sales_partner_events').insert({
+      id: crypto.randomUUID(),
+      partner_id: anomaly.parceiro_id,
+      company_id: anomaly.company_id,
+      tipo: 'anomalia_detectada',
+      actor_type: 'sistema',
+      actor_id: userId,
+      descricao: String(anomaly.descricao),
+      metadata: {
+        anomaly_id: anomaly.id,
+        receita_id: anomaly.receita_id ?? null,
+        tipo: anomaly.tipo,
+        severidade: anomaly.severidade,
+      },
+      created_at: now(),
+    });
+    if (eventError) throw new Error(eventError.message);
+  }
+}
+
+function compareAnomalySeverity(current: string, next: string): string {
+  const rank: Record<string, number> = { baixa: 1, media: 2, alta: 3, critica: 4 };
+  return (rank[next] ?? 0) > (rank[current] ?? 0) ? next : current;
 }
 
 function calculateAnomalyScore(

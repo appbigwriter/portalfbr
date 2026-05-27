@@ -96,14 +96,15 @@ vi.mock('../supabase-admin', () => ({
   }),
 }));
 
-import { saveCopyVariants, saveDiagnostico, saveVersao } from './store-db';
+import { approveDiagnostico, saveCopyVariants, saveDiagnostico, saveVersao } from './store-db';
 
 const estrategiaId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const empresaId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 function staleCacheRow() {
   return {
     estrategia_id: estrategiaId,
-    empresa_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    empresa_id: empresaId,
     payload: { copy: [], calendario: [], roadmap: [] },
     expires_at: '2026-05-21T12:00:00.000Z',
   };
@@ -115,7 +116,7 @@ describe('MKT chat context cache invalidation', () => {
     fakeDb.mkt_copywriting_variants = [];
     fakeDb.mkt_diagnosticos = [];
     fakeDb.mkt_estrategia_versoes = [];
-    fakeDb.mkt_estrategias = [{ id: estrategiaId, versao: 1, status: 'ativa' }];
+    fakeDb.mkt_estrategias = [{ id: estrategiaId, empresa_id: empresaId, versao: 1, status: 'ativa' }];
   });
 
   it('invalidates the persisted chat context cache when copy artifacts are saved', async () => {
@@ -190,6 +191,39 @@ describe('MKT chat context cache invalidation', () => {
     await saveVersao(versao);
 
     expect(fakeDb.mkt_estrategia_versoes).toHaveLength(1);
+    expect(fakeDb.mkt_chat_context_cache).toHaveLength(0);
+  });
+
+  it('invalidates cached chat context when a diagnostic is approved', async () => {
+    fakeDb.mkt_diagnosticos = [{
+      id: 'diag-1',
+      estrategia_id: estrategiaId,
+      swot: { forcas: ['Autoridade'], fraquezas: ['Baixa cadencia'], oportunidades: ['Demanda'], ameacas: ['Concorrencia'] },
+      persona: {
+        nome: 'Diretor',
+        idade: '35-50',
+        profissao: 'Executivo',
+        dores: ['Pipeline instavel'],
+        desejos: ['Previsibilidade'],
+        comportamento_digital: 'LinkedIn',
+        canais_preferidos: ['linkedin'],
+      },
+      uvp: 'Crescimento previsivel',
+      score_viab: 82,
+      justificativa: 'Mercado validado.',
+      aprovado: false,
+    }];
+
+    await approveDiagnostico(estrategiaId, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', {
+      companyId: empresaId,
+      userId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      moduleSource: 'fbr-portal',
+    });
+
+    expect(fakeDb.mkt_diagnosticos[0]).toEqual(expect.objectContaining({
+      aprovado: true,
+      aprovado_por: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    }));
     expect(fakeDb.mkt_chat_context_cache).toHaveLength(0);
   });
 });

@@ -257,6 +257,7 @@ const initialArtesSeed: SocialArte[] = [
   { id: 'ddddddd5-dddd-4ddd-8ddd-ddddddddddd5', job_id: 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2', company_id: COMPANY_ALPHA, network: 'linkedin', format_slug: 'li-post', template_id: 'bbbbbbb4-bbbb-4bbb-8bbb-bbbbbbbbbbb4', version: 1, status: 'rendered', ext: 'png', width: 1200, height: 627, size_bytes: 1_380_000, file_name: 'li-post_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc2-cccc-4ccc-8ccc-ccccccccccc2/linkedin/li-post_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/li-post_news_v1.png', device_mockup: 'LinkedIn editorial', created_at: '2026-05-08T10:02:00.000Z' },
   { id: 'ddddddd6-dddd-4ddd-8ddd-ddddddddddd6', job_id: 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2', company_id: COMPANY_ALPHA, network: 'twitter_x', format_slug: 'tw-post', template_id: 'bbbbbbb4-bbbb-4bbb-8bbb-bbbbbbbbbbb4', version: 1, status: 'rendered', ext: 'jpg', width: 1600, height: 900, size_bytes: 1_020_000, file_name: 'tw-post_v1.jpg', file_path: `social/${COMPANY_ALPHA}/ccccccc2-cccc-4ccc-8ccc-ccccccccccc2/twitter_x/tw-post_v1.jpg`, preview_url: 'https://cdn.facebrasil.com/social/tw-post_v1.jpg', device_mockup: 'X card', created_at: '2026-05-08T10:03:00.000Z' },
   { id: 'ddddddd7-dddd-4ddd-8ddd-ddddddddddd7', job_id: 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2', company_id: COMPANY_ALPHA, network: 'youtube', format_slug: 'yt-community', template_id: 'bbbbbbb5-bbbb-4bbb-8bbb-bbbbbbbbbbb5', version: 1, status: 'quality_warning', ext: 'png', width: 1200, height: 675, size_bytes: 3_980_000, file_name: 'yt-community_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc2-cccc-4ccc-8ccc-ccccccccccc2/youtube/yt-community_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/yt-community_v1.png', device_mockup: 'Community mockup', created_at: '2026-05-08T10:04:00.000Z' },
+  { id: 'dddddddb-dddd-4ddd-8ddd-dddddddddddb', job_id: 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2', company_id: COMPANY_ALPHA, network: 'youtube', format_slug: 'yt-thumb', template_id: 'bbbbbbb5-bbbb-4bbb-8bbb-bbbbbbbbbbb5', version: 1, status: 'ready', ext: 'png', width: 1280, height: 720, size_bytes: 1_650_000, file_name: 'yt-thumb_rejected_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc2-cccc-4ccc-8ccc-ccccccccccc2/youtube/yt-thumb_rejected_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/yt-thumb_rejected_v1.png', device_mockup: 'YouTube thumb', created_at: '2026-05-08T10:06:00.000Z' },
   { id: 'ddddddd8-dddd-4ddd-8ddd-ddddddddddd8', job_id: 'ccccccc3-cccc-4ccc-8ccc-ccccccccccc3', company_id: COMPANY_ALPHA, network: 'youtube', format_slug: 'yt-thumb', template_id: 'bbbbbbb5-bbbb-4bbb-8bbb-bbbbbbbbbbb5', version: 1, status: 'ready', ext: 'png', width: 1280, height: 720, size_bytes: 1_845_000, file_name: 'yt-thumb_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc3-cccc-4ccc-8ccc-ccccccccccc3/youtube/yt-thumb_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/yt-thumb_v1.png', device_mockup: 'YouTube thumb', created_at: '2026-05-08T07:20:00.000Z' },
   { id: 'ddddddd9-dddd-4ddd-8ddd-ddddddddddd9', job_id: 'ccccccc3-cccc-4ccc-8ccc-ccccccccccc3', company_id: COMPANY_ALPHA, network: 'pinterest', format_slug: 'pin-vertical', template_id: 'bbbbbbb5-bbbb-4bbb-8bbb-bbbbbbbbbbb5', version: 1, status: 'ready', ext: 'png', width: 1000, height: 1500, size_bytes: 2_010_000, file_name: 'pin-vertical_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc3-cccc-4ccc-8ccc-ccccccccccc3/pinterest/pin-vertical_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/pin-vertical_v1.png', device_mockup: 'Pinterest pin', created_at: '2026-05-08T07:22:00.000Z' },
   { id: 'ddddddd0-dddd-4ddd-8ddd-ddddddddddd0', job_id: 'ccccccc3-cccc-4ccc-8ccc-ccccccccccc3', company_id: COMPANY_ALPHA, network: 'pinterest', format_slug: 'pin-story', template_id: 'bbbbbbb5-bbbb-4bbb-8bbb-bbbbbbbbbbb5', version: 1, status: 'ready', ext: 'png', width: 1080, height: 1920, size_bytes: 2_500_000, file_name: 'pin-story_v1.png', file_path: `social/${COMPANY_ALPHA}/ccccccc3-cccc-4ccc-8ccc-ccccccccccc3/pinterest/pin-story_v1.png`, preview_url: 'https://cdn.facebrasil.com/social/pin-story_v1.png', device_mockup: 'Story pin', created_at: '2026-05-08T07:24:00.000Z' },
@@ -268,6 +269,7 @@ const initialQualityChecksSeed: QualityCheck[] = [
   { id: 'eeeeeee3-eeee-4eee-8eee-eeeeeeeeeee3', arte_id: 'ddddddd3-dddd-4ddd-8ddd-ddddddddddd3', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: true, logo_ok: true, contrast_ratio: 4.9, outcome: 'approved', notes: [], checked_at: '2026-05-08T10:12:00.000Z' },
   { id: 'eeeeeee4-eeee-4eee-8eee-eeeeeeeeeee4', arte_id: 'ddddddd4-dddd-4ddd-8ddd-ddddddddddd4', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: true, logo_ok: true, contrast_ratio: 6.4, outcome: 'approved', notes: [], checked_at: '2026-05-08T10:13:00.000Z' },
   { id: 'eeeeeee5-eeee-4eee-8eee-eeeeeeeeeee5', arte_id: 'ddddddd7-dddd-4ddd-8ddd-ddddddddddd7', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: false, logo_ok: true, contrast_ratio: 4.1, outcome: 'warning', notes: ['Contraste abaixo do WCAG AA para texto normal.'], checked_at: '2026-05-08T10:14:00.000Z' },
+  { id: 'eeeeeeeb-eeee-4eee-8eee-eeeeeeeeeeeb', arte_id: 'dddddddb-dddd-4ddd-8ddd-dddddddddddb', dimensions_ok: true, safe_zone_ok: false, file_size_ok: true, contrast_ok: false, logo_ok: false, contrast_ratio: 2.8, outcome: 'rejected', notes: ['Logo fora da area segura e contraste abaixo do minimo.'], checked_at: '2026-05-08T10:15:00.000Z' },
   { id: 'eeeeeee6-eeee-4eee-8eee-eeeeeeeeeee6', arte_id: 'ddddddd8-dddd-4ddd-8ddd-ddddddddddd8', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: true, logo_ok: true, contrast_ratio: 7.2, outcome: 'approved', notes: [], checked_at: '2026-05-08T07:35:00.000Z' },
   { id: 'eeeeeee7-eeee-4eee-8eee-eeeeeeeeeee7', arte_id: 'ddddddd9-dddd-4ddd-8ddd-ddddddddddd9', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: true, logo_ok: true, contrast_ratio: 5.6, outcome: 'approved', notes: [], checked_at: '2026-05-08T07:36:00.000Z' },
   { id: 'eeeeeee8-eeee-4eee-8eee-eeeeeeeeeee8', arte_id: 'ddddddd0-dddd-4ddd-8ddd-ddddddddddd0', dimensions_ok: true, safe_zone_ok: true, file_size_ok: true, contrast_ok: true, logo_ok: true, contrast_ratio: 5.8, outcome: 'approved', notes: [], checked_at: '2026-05-08T07:36:00.000Z' },
@@ -390,6 +392,19 @@ function buildPackageManifest(job: SocialJob, selectedArtefacts: SocialArte[]): 
     total_files: files.length,
     total_size_bytes: files.reduce((total, file) => total + file.size_bytes, 0),
   };
+}
+
+function assertPackageQualityGate(selectedArtefacts: SocialArte[]) {
+  const deliverableArtefacts = selectedArtefacts.filter((arte) => arte.status === 'ready' || arte.status === 'quality_warning');
+  const checksByArteId = new Map(qualityChecks.map((check) => [check.arte_id, check]));
+  const blockedArtefact = deliverableArtefacts.find((arte) => {
+    const check = checksByArteId.get(arte.id);
+    return !check || check.outcome === 'rejected';
+  });
+
+  if (blockedArtefact) {
+    throw new SocialValidationError('ZIP package blocked by missing or rejected quality checks.', 409);
+  }
 }
 
 function buildPackageStoragePath(context: SocialRequestContext, job: SocialJob, zipName: string) {
@@ -757,6 +772,7 @@ export function listQualityChecks(context: SocialRequestContext) {
 export function generateZipPackage(context: SocialRequestContext, jobId: string, arteIds?: string[]) {
   const job = getJob(context, jobId);
   const selectedArtefacts = artefacts.filter((item) => item.job_id === job.id && item.company_id === context.companyId && (!arteIds || arteIds.includes(item.id)));
+  assertPackageQualityGate(selectedArtefacts);
   const manifest = buildPackageManifest(job, selectedArtefacts);
   if (manifest.total_files === 0) {
     throw new SocialValidationError('ZIP package requires at least one approved artefact.', 409);
@@ -832,13 +848,38 @@ export function invalidateBrandKitCache(payload: BrandKitWebhookPayload) {
   entry.stale = true;
   entry.stale_reason = 'webhook_invalidation';
   entry.cached_at = parsed.data.updated_at ?? parsed.updated_at ?? nowIso();
+
+  const refreshReason = 'brand_kit_updated';
+  const affectedTemplates = templates.filter((template) => template.brand_kit_id === brandKitId && template.company_id === entry.company_id && template.active);
+  affectedTemplates.forEach((template) => {
+    template.needs_refresh = true;
+    template.refresh_reason = refreshReason;
+  });
+
+  const affectedJobs = jobs.filter((job) => (
+    job.brand_kit_id === brandKitId
+    && job.company_id === entry.company_id
+    && !['pronta', 'erro'].includes(job.status)
+  ));
+  affectedJobs.forEach((job) => {
+    job.status = 'brand_kit';
+    job.needs_refresh = true;
+    job.refresh_reason = refreshReason;
+    job.updated_at = nowIso();
+  });
+
   agentEvents.unshift({
     id: crypto.randomUUID(),
     event: 'cache_invalidated',
-    message: `Brand kit ${entry.product_name} invalidado por webhook.`,
+    message: `Brand kit ${entry.product_name} invalidado por webhook; ${affectedJobs.length} jobs e ${affectedTemplates.length} templates aguardam refresh.`,
     occurred_at: nowIso(),
   });
-  return { invalidated: true, brand_kit_id: brandKitId };
+  return {
+    invalidated: true,
+    brand_kit_id: brandKitId,
+    affected_jobs: affectedJobs.length,
+    affected_templates: affectedTemplates.length,
+  };
 }
 
 export function parseAndValidateBrandKitWebhook(body: string, signature: string | null, secret = resolveDesignSocialWebhookSecret()) {

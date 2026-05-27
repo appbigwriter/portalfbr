@@ -5,15 +5,18 @@ import {
   generateZipPackage,
   getBrandKitCacheSnapshotForTests,
   getDashboardSnapshot,
+  getJob,
   getSocialTestCompanyIds,
   invalidateBrandKitCache,
   listFormatCatalog,
   listQualityChecks,
+  listTemplates,
   listTemplateVersions,
   parseAndValidateBrandKitWebhook,
   resetSocialStoreForTests,
   updateTemplate,
 } from './store';
+import { buildSocialPackageZipBuffer } from './zip';
 
 describe('social store', () => {
   const ids = getSocialTestCompanyIds();
@@ -46,6 +49,26 @@ describe('social store', () => {
     expect(zip.manifest.total_size_bytes).toBeGreaterThan(0);
   });
 
+  it('blocks ZIP packages when selected artefacts have rejected quality checks', () => {
+    expect(() => generateZipPackage(context, 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2')).toThrow(
+      'ZIP package blocked by missing or rejected quality checks.',
+    );
+  });
+
+  it('builds a binary ZIP archive with artefacts and manifest', () => {
+    const zipBuffer = buildSocialPackageZipBuffer([
+      { path: 'instagram/feed.png', data: 'png-binary' },
+      { path: 'manifest.json', data: JSON.stringify({ total_files: 1 }) },
+    ]);
+    const zipText = zipBuffer.toString('utf8');
+
+    expect(zipBuffer.readUInt32LE(0)).toBe(0x04034b50);
+    expect(zipBuffer.readUInt32LE(zipBuffer.length - 22)).toBe(0x06054b50);
+    expect(zipText).toContain('instagram/feed.png');
+    expect(zipText).toContain('manifest.json');
+    expect(zipText).toContain('"total_files":1');
+  });
+
   it('invalidates brand kit cache and validates webhook signatures', () => {
     const payload = JSON.stringify({
       event: 'brand_kit.updated',
@@ -56,10 +79,16 @@ describe('social store', () => {
 
     expect(parsed.data).toBeDefined();
     expect(parsed.data?.brand_kit_id).toBe('aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1');
-    invalidateBrandKitCache(parsed);
+    const result = invalidateBrandKitCache(parsed);
 
     const cache = getBrandKitCacheSnapshotForTests();
+    const job = getJob(context, 'ccccccc1-cccc-4ccc-8ccc-ccccccccccc1');
+    const refreshedTemplates = listTemplates(context).filter((template) => template.brand_kit_id === 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1');
+
+    expect(result).toMatchObject({ invalidated: true, affected_jobs: 1, affected_templates: 3 });
     expect(cache.find((item) => item.id === 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1')?.stale).toBe(true);
+    expect(job).toMatchObject({ status: 'brand_kit', needs_refresh: true, refresh_reason: 'brand_kit_updated' });
+    expect(refreshedTemplates.every((template) => template.needs_refresh === true)).toBe(true);
   });
 
   it('creates jobs with queue metadata and keeps quality checks aligned to artefacts', async () => {

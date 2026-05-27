@@ -3,6 +3,8 @@ import { listAgentsDb, listAgentLogsDb } from '@/lib/leads/store-db';
 import { LeadsAgents } from '../_components/LeadsAgents';
 import '../leads.css';
 
+export const dynamic = 'force-dynamic';
+
 export default async function LeadsAgentsPage() {
   const context = await getLeadsPageContext();
   const agents = await listAgentsDb(context);

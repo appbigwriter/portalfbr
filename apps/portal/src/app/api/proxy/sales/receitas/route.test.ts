@@ -178,4 +178,29 @@ describe('Sales receitas proxy routes', () => {
       }),
     });
   }, 30000);
+
+  it('exposes the PRD canonical POST /sales/receitas/reconciliar route', async () => {
+    const salesStore = await import('@/lib/sales/store');
+    const runSpy = vi.spyOn(salesStore, 'runReconciliation').mockResolvedValue({
+      processadas: 1,
+      reconciliadas: 1,
+      anomalias_encontradas: 0,
+    });
+    const reconciliar = await import('./reconciliar/route');
+
+    const response = await reconciliar.POST(request('/api/proxy/sales/receitas/reconciliar', { method: 'POST' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(runSpy).toHaveBeenCalledWith({
+      companyId: getFinanceTestCompanyIds().alpha,
+      userId: getFinanceTestCompanyIds().user,
+      moduleSource: 'fbr-portal',
+    });
+    expect(body.data).toEqual({
+      processadas: 1,
+      reconciliadas: 1,
+      anomalias_encontradas: 0,
+    });
+  }, 30000);
 });

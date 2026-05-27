@@ -63,6 +63,19 @@ describe('Social proxy routes', () => {
     expect(exportedBody.manifest.total_files).toBe(3);
   });
 
+  it('blocks ZIP delivery when quality checks reject a selected artefact', async () => {
+    const zip = await import('./gallery/zip/route');
+
+    const blocked = await zip.POST(request('/api/proxy/social/gallery/zip', {
+      method: 'POST',
+      body: JSON.stringify({ job_id: 'ccccccc2-cccc-4ccc-8ccc-ccccccccccc2' }),
+    }));
+    const body = await blocked.json();
+
+    expect(blocked.status).toBe(409);
+    expect(body.message).toBe('ZIP package blocked by missing or rejected quality checks.');
+  });
+
   it('guards template mutation for admin and versions templates on update', async () => {
     const createRoute = await import('./templates/route');
     const updateRoute = await import('./templates/[id]/route');
@@ -125,7 +138,12 @@ describe('Social proxy routes', () => {
 
     expect(invalid.status).toBe(401);
     expect(valid.status).toBe(200);
-    expect(body).toMatchObject({ invalidated: true, brand_kit_id: 'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaa2' });
+    expect(body).toMatchObject({
+      invalidated: true,
+      brand_kit_id: 'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      affected_jobs: 1,
+      affected_templates: 1,
+    });
   });
 
   it('streams agent status as SSE', async () => {
@@ -165,7 +183,66 @@ describe('Social proxy routes', () => {
     const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
 
     expect(source).toContain("from('social_delivery_packages')");
+    expect(source).toContain("from('social_quality_checks')");
+    expect(source).toContain("storage.from('social').download");
+    expect(source).toContain("storage.from('social').upload");
+    expect(source).toContain("contentType: 'application/zip'");
+    expect(source).toContain('buildSocialPackageZipBuffer');
+    expect(source).toContain("check.outcome === 'rejected'");
     expect(source).toContain('storage_path: storagePath');
     expect(source).toContain('ZIP package requires at least one approved artefact.');
+  });
+
+  it('materializes persisted render artifacts before storage-ready Social job states', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
+    const renderIndex = source.indexOf('ensureRenderedSocialArtifacts(supabase, context, existingRow)');
+    const statusUpdateIndex = source.indexOf(".update({ status, updated_at: now() })");
+
+    expect(source).toContain('requiresRenderedArtifacts(status)');
+    expect(source).toContain("status === 'render'");
+    expect(source).toContain("status === 'quality_check'");
+    expect(source).toContain('ensureRenderedSocialArtifacts(supabase, context, existingRow)');
+    expect(renderIndex).toBeGreaterThan(-1);
+    expect(statusUpdateIndex).toBeGreaterThan(-1);
+    expect(renderIndex).toBeLessThan(statusUpdateIndex);
+    expect(source).toContain("from('social_templates')");
+    expect(source).toContain("from('social_artes')");
+    expect(source).toContain("from('social_quality_checks')");
+    expect(source).toContain("storage.from('social').upload(filePath, renderBuffer");
+    expect(source).toContain("contentType: 'image/png'");
+    expect(source).toContain("event_type: 'arte_generated'");
+    expect(source).toContain("render_engine: 'local_png_fallback'");
+    expect(source).not.toContain('via.placeholder');
+  });
+
+  it('keeps the production dashboard backed by persisted Social runtime tables', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
+
+    expect(source).toContain('listQualityChecks(context)');
+    expect(source).toContain('listTemplates(context)');
+    expect(source).toContain('listBrandKits(context)');
+    expect(source).toContain('getAgentPanel(context)');
+    expect(source).toContain("from('social_quality_checks')");
+    expect(source).not.toContain('quality_checks: []');
+    expect(source).not.toContain('templates: []');
+    expect(source).not.toContain('brand_kits: []');
+    expect(source).not.toContain('agent_slots: []');
+    expect(source).not.toContain('agent_events: []');
+    expect(source).not.toContain('redes_ativas: 1');
+    expect(source).not.toContain('aprovadas: 0');
+  });
+
+  it('keeps Design brand-kit webhooks connected to persisted Social refresh state', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/social/store-db.ts'), 'utf8');
+
+    expect(source).toContain('brand_kit_id: input.brand_kit_id');
+    expect(source).not.toContain("brand_kit_id: '00000000-0000-0000-0000-000000000000'");
+    expect(source).toContain("from('social_brand_kit_cache')");
+    expect(source).toContain("from('social_templates')");
+    expect(source).toContain("from('social_jobs')");
+    expect(source).toContain('needs_refresh: true');
+    expect(source).toContain("refresh_reason: refreshReason");
+    expect(source).toContain(".not('status', 'in', '(\"pronta\",\"erro\")')");
+    expect(source).not.toContain('00000000-0000-0000-0000-000000000000');
   });
 });
