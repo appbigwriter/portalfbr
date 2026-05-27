@@ -74,6 +74,73 @@ function getServiceSupabase() {
   return createClient(supabaseUrl, supabaseKey);
 }
 
+function validatePartnerStageTransition(partner: Partner, body: TransitionStageBody) {
+  const parsed = TransitionStageBodySchema.parse(body);
+  const currentStage = partner.estagio;
+  const targetStage = parsed.para;
+
+  const allowedTransitions = VALID_TRANSITIONS[currentStage as PartnerStage];
+  if (!allowedTransitions.includes(targetStage)) {
+    throw new SalesValidationError(
+      `Invalid transition from '${currentStage}' to '${targetStage}'. Allowed: ${allowedTransitions.join(', ')}`,
+      400
+    );
+  }
+
+  if (targetStage === 'negociacao' && (!partner.contato_nome || !partner.contato_email || !parsed.metadata?.proposta_anexada)) {
+    throw new SalesValidationError(
+      'Cannot transition to NEGOTIATION without contact name, contact email, and attached proposal.',
+      400
+    );
+  }
+
+  if (targetStage === 'contract' && parsed.metadata?.proposta_status !== 'aceita') {
+    throw new SalesValidationError(
+      'Cannot transition to CONTRACT without accepted proposal.',
+      400
+    );
+  }
+
+  if (targetStage === 'contract' && (!partner.valor_estimado || partner.valor_estimado <= 0)) {
+    throw new SalesValidationError(
+      'Cannot transition to CONTRACT without estimated value greater than zero.',
+      400
+    );
+  }
+
+  if (targetStage === 'onboarding' && (!parsed.metadata?.contrato_assinado_path || !partner.data_contrato)) {
+    throw new SalesValidationError(
+      'Cannot transition to ONBOARDING without signed contract document and signature date.',
+      400
+    );
+  }
+
+  if (targetStage === 'active' && !parsed.metadata?.checklist_concluido) {
+    throw new SalesValidationError(
+      'Cannot transition to ACTIVE without onboarding checklist completion.',
+      400
+    );
+  }
+
+  if ((targetStage === 'paused' || (targetStage === 'active' && currentStage === 'paused')) && !parsed.descricao?.trim()) {
+    throw new SalesValidationError(
+      'A non-empty description is required for pause/reactivation transitions.',
+      400
+    );
+  }
+
+  if (targetStage === 'encerrado') {
+    if (!parsed.descricao?.trim()) {
+      throw new SalesValidationError('A closure reason is required to close a partner.', 400);
+    }
+    if (!parsed.metadata?.aprovado_humano) {
+      throw new SalesValidationError('Human approval is required to close a partner.', 403);
+    }
+  }
+
+  return { parsed, currentStage, targetStage };
+}
+
 async function resolveUuids(context: SalesRequestContext) {
   if (useFixtureStore()) {
     return { userId: context.userId || USER_SYSTEM, companyId: context.companyId || COMPANY_ALPHA };
@@ -595,76 +662,44 @@ export async function transitionPartnerStage(
   partnerId: string,
   body: TransitionStageBody
 ) {
-  const supabase = getServiceSupabase();
   const { userId, companyId } = await resolveUuids(context);
 
-  const partner = await getPartner(context, partnerId);
-
-  const parsed = TransitionStageBodySchema.parse(body);
-  const currentStage = partner.estagio;
-  const targetStage = parsed.para;
-
-  const allowedTransitions = VALID_TRANSITIONS[currentStage as PartnerStage];
-  if (!allowedTransitions.includes(targetStage)) {
-    throw new SalesValidationError(
-      `Invalid transition from '${currentStage}' to '${targetStage}'. Allowed: ${allowedTransitions.join(', ')}`,
-      400
-    );
-  }
-
-  if (targetStage === 'negociacao' && (!partner.contato_nome || !partner.contato_email || !parsed.metadata?.proposta_anexada)) {
-    throw new SalesValidationError(
-      'Cannot transition to NEGOTIATION without contact name, contact email, and attached proposal.',
-      400
-    );
-  }
-
-  if (targetStage === 'contract' && parsed.metadata?.proposta_status !== 'aceita') {
-    throw new SalesValidationError(
-      'Cannot transition to CONTRACT without accepted proposal.',
-      400
-    );
-  }
-
-  if (targetStage === 'contract' && (!partner.valor_estimado || partner.valor_estimado <= 0)) {
-    throw new SalesValidationError(
-      'Cannot transition to CONTRACT without estimated value greater than zero.',
-      400
-    );
-  }
-
-  if (targetStage === 'onboarding' && (!parsed.metadata?.contrato_assinado_path || !partner.data_contrato)) {
-    throw new SalesValidationError(
-      'Cannot transition to ONBOARDING without signed contract document and signature date.',
-      400
-    );
-  }
-
-  if (targetStage === 'active' && !parsed.metadata?.checklist_concluido) {
-    throw new SalesValidationError(
-      'Cannot transition to ACTIVE without onboarding checklist completion.',
-      400
-    );
-  }
-
-  if ((targetStage === 'paused' || (targetStage === 'active' && currentStage === 'paused')) && !parsed.descricao?.trim()) {
-    throw new SalesValidationError(
-      'A non-empty description is required for pause/reactivation transitions.',
-      400
-    );
-  }
-
-  if (targetStage === 'encerrado') {
-    if (!parsed.descricao?.trim()) {
-      throw new SalesValidationError('A closure reason is required to close a partner.', 400);
-    }
-    if (!parsed.metadata?.aprovado_humano) {
-      throw new SalesValidationError('Human approval is required to close a partner.', 403);
-    }
-  }
+  const partner = await getPartner(context, partnerId) as Partner;
+  const { parsed, targetStage } = validatePartnerStageTransition(partner, body);
 
   const beforeSnapshot = clone(partner);
   const previousStage = partner.estagio;
+
+  if (useFixtureStore()) {
+    const partnerIndex = testPartners.findIndex((item) => item.id === partnerId && item.company_id === companyId);
+    if (partnerIndex < 0) throw new SalesValidationError('Partner not found.', 404);
+
+    const updated = {
+      ...partner,
+      estagio: targetStage,
+      updated_at: now(),
+    };
+    testPartners[partnerIndex] = PartnerSchema.parse(updated);
+    testPartnerEvents.push({
+      id: crypto.randomUUID(),
+      partner_id: partnerId,
+      tipo: 'transicao_estagio',
+      de: previousStage,
+      para: targetStage,
+      actor_type: 'humano',
+      actor_id: userId,
+      descricao: parsed.descricao || `Transicao de ${previousStage} para ${targetStage}`,
+      metadata: {
+        ...parsed.metadata,
+        before: beforeSnapshot,
+        after: clone(testPartners[partnerIndex]),
+      },
+      created_at: now(),
+    });
+    return testPartners[partnerIndex];
+  }
+
+  const supabase = getServiceSupabase();
 
   const { data: updated, error: updateError } = await supabase
     .from('sales_partners')
