@@ -25,6 +25,8 @@ import {
   AnomalyReviewBodySchema,
   ReconciliationResult,
   PartnerStage,
+  type EspacoPublicitario,
+  type RateCard,
 } from './types';
 
 export interface SalesRequestContext {
@@ -1531,12 +1533,15 @@ export async function createMediaKit(context: SalesRequestContext, body: unknown
   if (jobError) throw new Error(jobError.message);
 
   try {
+    const content = await loadSalesMediaKitContent(supabase, companyId, parsed.produto_id);
     const pdf = await buildSalesMediaKitPdfBuffer({
       kitId: mediaKitId,
       produtoId: parsed.produto_id,
       periodoInicio: parsed.periodo_inicio,
       periodoFim: parsed.periodo_fim,
       formatos: parsed.formatos ?? [],
+      inventario: content.inventario,
+      rateCards: content.rateCards,
     });
 
     const { error: uploadError } = await supabase.storage
@@ -1603,23 +1608,87 @@ export function buildSalesMediaKitStoragePath(companyId: string, mediaKitId: str
   return `${companyId}/${mediaKitId}.pdf`;
 }
 
+export interface SalesMediaKitPdfInput {
+  kitId: string;
+  produtoId: string;
+  periodoInicio: string;
+  periodoFim: string;
+  formatos?: string[];
+  inventario?: EspacoPublicitario[];
+  rateCards?: RateCard[];
+}
+
+export function buildSalesMediaKitSections(input: SalesMediaKitPdfInput) {
+  const inventario = input.inventario ?? [];
+  const rateCards = input.rateCards ?? [];
+  const ocupacaoMedia = inventario.length === 0
+    ? 0
+    : Math.round((inventario.reduce((sum, item) => sum + Number(item.ocupacao ?? 0), 0) / inventario.length) * 10) / 10;
+  const cpmMedio = rateCards.length === 0
+    ? 0
+    : Math.round((rateCards.reduce((sum, item) => sum + Number(item.cpm ?? 0), 0) / rateCards.length) * 100) / 100;
+
+  return [
+    {
+      title: 'Resumo comercial',
+      lines: [
+        `Kit: ${input.kitId}`,
+        `Produto: ${input.produtoId}`,
+        `Periodo: ${input.periodoInicio} a ${input.periodoFim}`,
+        `Formatos solicitados: ${input.formatos?.length ? input.formatos.join(', ') : 'padrao'}`,
+      ],
+    },
+    {
+      title: 'Inventario publicitario',
+      lines: inventario.length > 0
+        ? inventario.slice(0, 12).map((item) => [
+          item.nome,
+          item.tipo,
+          item.posicao ?? 'sem posicao',
+          item.dimensao_largura && item.dimensao_altura ? `${item.dimensao_largura}x${item.dimensao_altura}` : 'dimensao nao informada',
+          `CPM base R$ ${Number(item.cpm_base ?? 0).toFixed(2)}`,
+          `ocupacao ${Number(item.ocupacao ?? 0).toFixed(1)}%`,
+          `demanda ${item.demanda}`,
+        ].join(' | '))
+        : ['Nenhum espaco ativo persistido para o produto no periodo solicitado.'],
+    },
+    {
+      title: 'Rate cards ativos',
+      lines: rateCards.length > 0
+        ? rateCards.slice(0, 12).map((item) => [
+          item.nome,
+          item.modelo.toUpperCase(),
+          `R$ ${Number(item.cpm).toFixed(2)}`,
+          item.validade_inicio && item.validade_fim ? `${item.validade_inicio} a ${item.validade_fim}` : 'validade aberta',
+        ].join(' | '))
+        : ['Nenhum rate card ativo persistido para os espacos do produto.'],
+    },
+    {
+      title: 'Indicadores para proposta',
+      lines: [
+        `Espacos ativos: ${inventario.length}`,
+        `Ocupacao media: ${ocupacaoMedia.toFixed(1)}%`,
+        `CPM medio ativo: R$ ${cpmMedio.toFixed(2)}`,
+      ],
+    },
+  ];
+}
+
 export async function buildSalesMediaKitPdfBuffer(input: {
   kitId: string;
   produtoId: string;
   periodoInicio: string;
   periodoFim: string;
   formatos?: string[];
+  inventario?: EspacoPublicitario[];
+  rateCards?: RateCard[];
 }): Promise<Buffer> {
   const pdf = await PDFDocument.create();
-  const page = pdf.addPage([612, 792]);
+  let page = pdf.addPage([612, 792]);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const lines = [
-    `Kit: ${input.kitId}`,
-    `Produto: ${input.produtoId}`,
-    `Periodo: ${input.periodoInicio} a ${input.periodoFim}`,
-    `Formatos: ${input.formatos?.length ? input.formatos.join(', ') : 'padrao'}`,
-  ];
+  const sections = buildSalesMediaKitSections(input);
+  let y = 680;
 
   page.drawText('FBR-Sales Media Kit', {
     x: 72,
@@ -1628,17 +1697,85 @@ export async function buildSalesMediaKitPdfBuffer(input: {
     font: bold,
     color: rgb(0.08, 0.1, 0.14),
   });
-  lines.forEach((line, index) => {
-    page.drawText(line, {
+
+  for (const section of sections) {
+    if (y < 110) {
+      page = pdf.addPage([612, 792]);
+      y = 720;
+    }
+    page.drawText(section.title, {
       x: 72,
-      y: 680 - index * 22,
-      size: 11,
-      font: regular,
+      y,
+      size: 13,
+      font: bold,
       color: rgb(0.08, 0.1, 0.14),
     });
-  });
+    y -= 20;
+
+    for (const line of section.lines.flatMap((item) => wrapSalesMediaKitLine(item))) {
+      if (y < 72) {
+        page = pdf.addPage([612, 792]);
+        y = 720;
+      }
+      page.drawText(line, {
+        x: 72,
+        y,
+        size: 10,
+        font: regular,
+        color: rgb(0.08, 0.1, 0.14),
+      });
+      y -= 15;
+    }
+    y -= 10;
+  }
 
   return Buffer.from(await pdf.save());
+}
+
+function wrapSalesMediaKitLine(text: string, maxLength = 92): string[] {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > maxLength && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : ['-'];
+}
+
+async function loadSalesMediaKitContent(
+  supabase: ReturnType<typeof getServiceSupabase>,
+  companyId: string,
+  produtoId: string,
+): Promise<{ inventario: EspacoPublicitario[]; rateCards: RateCard[] }> {
+  const { data: inventario, error: inventarioError } = await supabase
+    .from('sales_espacos')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('produto_id', produtoId)
+    .eq('ativo', true);
+  if (inventarioError) throw new Error(inventarioError.message);
+
+  const espacoIds = new Set((inventario ?? []).map((item) => String(item.id)));
+  const { data: rateCards, error: rateCardsError } = await supabase
+    .from('sales_rate_cards')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('ativo', true);
+  if (rateCardsError) throw new Error(rateCardsError.message);
+
+  return {
+    inventario: (inventario ?? []) as EspacoPublicitario[],
+    rateCards: ((rateCards ?? []) as RateCard[]).filter((item) => espacoIds.has(String(item.espaco_id))),
+  };
 }
 
 export async function getDashboardKpis(context: SalesRequestContext): Promise<DashboardKpis> {

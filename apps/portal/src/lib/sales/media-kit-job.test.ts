@@ -4,6 +4,8 @@ type FakeRow = Record<string, unknown>;
 
 const fakeDb = vi.hoisted(() => ({
   sales_media_kits: [] as FakeRow[],
+  sales_espacos: [] as FakeRow[],
+  sales_rate_cards: [] as FakeRow[],
   uploads: [] as FakeRow[],
   failUpload: false,
 }));
@@ -14,7 +16,7 @@ class FakeQuery {
   private updateValues: FakeRow | null = null;
   private rowLimit: number | null = null;
 
-  constructor(private table: keyof Pick<typeof fakeDb, 'sales_media_kits'>) {}
+  constructor(private table: keyof Pick<typeof fakeDb, 'sales_media_kits' | 'sales_espacos' | 'sales_rate_cards'>) {}
 
   select() {
     return this;
@@ -79,7 +81,7 @@ class FakeQuery {
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
-    from: (table: keyof Pick<typeof fakeDb, 'sales_media_kits'>) => new FakeQuery(table),
+    from: (table: keyof Pick<typeof fakeDb, 'sales_media_kits' | 'sales_espacos' | 'sales_rate_cards'>) => new FakeQuery(table),
     storage: {
       from: (bucket: string) => ({
         upload: async (path: string, buffer: Buffer, options: { contentType?: string } = {}) => {
@@ -103,6 +105,8 @@ import { createMediaKit, getSalesTestCompanyIds, resetSalesStoreForTests } from 
 describe('Sales media kit persisted job workflow', () => {
   beforeEach(async () => {
     fakeDb.sales_media_kits = [];
+    fakeDb.sales_espacos = [];
+    fakeDb.sales_rate_cards = [];
     fakeDb.uploads = [];
     fakeDb.failUpload = false;
     await resetSalesStoreForTests();
@@ -110,11 +114,36 @@ describe('Sales media kit persisted job workflow', () => {
 
   it('persists a gerando job before uploading and completes it with artifact metadata', async () => {
     const { alpha, user } = getSalesTestCompanyIds();
+    const produtoId = '22222222-2222-4222-8222-222222222222';
+    const espacoId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee101';
+    fakeDb.sales_espacos.push({
+      id: espacoId,
+      company_id: alpha,
+      produto_id: produtoId,
+      nome: 'Banner Leaderboard',
+      tipo: 'banner',
+      posicao: 'topo',
+      dimensao_largura: 728,
+      dimensao_altura: 90,
+      cpm_base: 15,
+      ocupacao: 72,
+      demanda: 'normal',
+      ativo: true,
+    });
+    fakeDb.sales_rate_cards.push({
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeee201',
+      company_id: alpha,
+      espaco_id: espacoId,
+      nome: 'Rate Card Premium',
+      cpm: 22,
+      modelo: 'cpm',
+      ativo: true,
+    });
 
     const kit = await createMediaKit(
       { companyId: alpha, userId: user, moduleSource: 'fbr-portal' },
       {
-        produto_id: '22222222-2222-4222-8222-222222222222',
+        produto_id: produtoId,
         periodo_inicio: '2026-05-01',
         periodo_fim: '2026-06-15',
         formatos: ['pdf', 'rate-card'],

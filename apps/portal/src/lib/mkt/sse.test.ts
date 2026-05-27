@@ -73,6 +73,26 @@ describe('MKT SSE fallbacks', () => {
     );
   });
 
+  it('derives MIR jobs as observable persisted operational state', () => {
+    const event = deriveSseEventFromJobs([
+      {
+        ...baseJob,
+        categoria: 'mir_generation',
+        status: 'processing',
+        updated_at: '2026-05-13T10:04:00.000Z',
+      },
+    ]);
+
+    expect(event).toEqual(
+      expect.objectContaining({
+        stage: 'geracao',
+        progress: 75,
+        agent: 'mir_bot',
+        message: 'Gerando Marketing Ingest Report operacional.',
+      }),
+    );
+  });
+
   it('uses terminal lifecycle timestamps when persisted updated_at is stale', () => {
     const event = deriveSseEventFromJobs([
       {

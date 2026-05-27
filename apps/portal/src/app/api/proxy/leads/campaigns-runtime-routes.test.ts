@@ -97,7 +97,7 @@ describe('Leads campaigns runtime routes', () => {
     expect(deleteCampaignDb).toHaveBeenCalledWith(mockState.context, 'campaign-1');
   });
 
-  it('does not import the legacy in-memory Leads store from remaining runtime pages', () => {
+  it('does not import legacy in-memory Leads or MKT stores from remaining runtime pages', () => {
     const routeSource = readFileSync(resolve(process.cwd(), 'src/app/api/proxy/leads/campaigns/route.ts'), 'utf8');
     const campaignPageSource = readFileSync(resolve(process.cwd(), 'src/app/leads/campaigns/page.tsx'), 'utf8');
     const domainsPageSource = readFileSync(resolve(process.cwd(), 'src/app/leads/domains/page.tsx'), 'utf8');
@@ -105,10 +105,12 @@ describe('Leads campaigns runtime routes', () => {
 
     expect(routeSource).toContain('@/lib/leads/store-db');
     expect(campaignPageSource).toContain('@/lib/leads/store-db');
+    expect(campaignPageSource).toContain('@/lib/mkt/store-db');
     expect(domainsPageSource).toContain('@/lib/leads/store-db');
     expect(icpPageSource).toContain('@/lib/leads/store-db');
     expect(routeSource).not.toMatch(/from ['"]@\/lib\/leads\/store['"]/);
     expect(campaignPageSource).not.toMatch(/from ['"]@\/lib\/leads\/store['"]/);
+    expect(campaignPageSource).not.toMatch(/from ['"]@\/lib\/mkt\/store['"]/);
     expect(domainsPageSource).not.toMatch(/from ['"]@\/lib\/leads\/store['"]/);
     expect(icpPageSource).not.toMatch(/from ['"]@\/lib\/leads\/store['"]/);
   });

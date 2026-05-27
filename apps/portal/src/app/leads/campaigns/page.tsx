@@ -1,5 +1,5 @@
 import { getLeadsPageContext } from '@/lib/leads/context';
-import { getMktTestCompanyIds, listCampaigns as listMktCampaigns } from '@/lib/mkt/store';
+import { getMktTestCompanyIds, listCampaigns as listMktCampaigns } from '@/lib/mkt/store-db';
 import { listCampaignsDb, listDomainsDb, listICPsDb } from '@/lib/leads/store-db';
 import { LeadsCampaigns } from '../_components/LeadsCampaigns';
 import '../leads.css';

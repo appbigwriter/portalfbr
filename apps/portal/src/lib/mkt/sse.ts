@@ -219,6 +219,7 @@ function stageForCategory(category: MktProcessingJob['categoria']): MktSseStage 
     case 'export':
     case 'fbr_click_delivery':
     case 'report_outputs':
+    case 'mir_generation':
     default:
       return 'geracao';
   }
@@ -240,6 +241,8 @@ function progressForJob(job: MktProcessingJob): number {
       return job.status === 'processing' ? 95 : 85;
     case 'report_outputs':
       return job.status === 'processing' ? 85 : 70;
+    case 'mir_generation':
+      return job.status === 'processing' ? 75 : 60;
     default:
       return 0;
   }
@@ -251,6 +254,9 @@ function messageForStage(stage: MktSseStage, category?: MktProcessingJob['catego
   }
   if (category === 'report_outputs') {
     return 'Gerando outputs operacionais do report.';
+  }
+  if (category === 'mir_generation') {
+    return 'Gerando Marketing Ingest Report operacional.';
   }
 
   switch (stage) {
@@ -272,6 +278,9 @@ function agentForStage(stage: MktSseStage, category?: MktProcessingJob['categori
   }
   if (category === 'report_outputs') {
     return 'estrategista_bot';
+  }
+  if (category === 'mir_generation') {
+    return 'mir_bot';
   }
 
   switch (stage) {

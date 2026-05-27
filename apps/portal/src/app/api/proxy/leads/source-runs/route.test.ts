@@ -46,10 +46,10 @@ const mockState = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/lib/leads/store-db', () => ({
-  contextFromHeaders: (headers: Headers) => {
-    const userId = headers.get('x-user-id');
-    const companyId = headers.get('x-company-id') ?? headers.get('x-workspace-id');
+vi.mock('@/lib/leads/context', () => ({
+  getLeadsRequestContext: vi.fn(async (request: Request) => {
+    const userId = request.headers.get('x-user-id');
+    const companyId = request.headers.get('x-company-id') ?? request.headers.get('x-workspace-id');
     if (!userId || !companyId) {
       return Response.json({ code: 'UNAUTHORIZED_CONTEXT' }, { status: 401 });
     }
@@ -57,9 +57,9 @@ vi.mock('@/lib/leads/store-db', () => ({
     return {
       companyId,
       userId,
-      moduleSource: headers.get('x-module-source') ?? 'fbr-portal',
+      moduleSource: request.headers.get('x-module-source') ?? 'fbr-portal',
     };
-  },
+  }),
 }));
 
 vi.mock('@/lib/leads/source-capture', () => ({
@@ -167,7 +167,8 @@ describe('Leads source runs route', () => {
     const source = readFileSync(fileURLToPath(import.meta.url).replace(/route\.test\.ts$/, 'route.ts'), 'utf8');
 
     expect(source).not.toContain("@/lib/leads/store'");
+    expect(source).not.toContain('contextFromHeaders');
     expect(source).toContain('@/lib/leads/source-capture');
-    expect(source).toContain('@/lib/leads/store-db');
+    expect(source).toContain('../_shared');
   });
 });

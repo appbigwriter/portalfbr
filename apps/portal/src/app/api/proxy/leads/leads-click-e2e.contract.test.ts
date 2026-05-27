@@ -127,6 +127,7 @@ vi.mock('@supabase/supabase-js', () => ({
 import { captureLeadsFromSourceDb } from '@/lib/leads/source-capture';
 import { updateLeadStageDb, type LeadsRequestContext } from '@/lib/leads/store-db';
 import { POST as postLeadHandoff } from './handoff/route';
+import { POST as postLeadHandoffRetries } from './handoff/retries/route';
 
 const COMPANY_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '33333333-3333-4333-8333-333333333333';
@@ -174,6 +175,19 @@ function resetFakeDb() {
 function handoffRequest(leadId: string) {
   return new Request('http://localhost/api/proxy/leads/handoff', {
     body: JSON.stringify({ lead_id: leadId }),
+    headers: {
+      'content-type': 'application/json',
+      'x-company-id': COMPANY_ID,
+      'x-module-source': 'leads',
+      'x-user-id': USER_ID,
+    },
+    method: 'POST',
+  });
+}
+
+function retryRequest(limit = 1) {
+  return new Request('http://localhost/api/proxy/leads/handoff/retries', {
+    body: JSON.stringify({ limit }),
     headers: {
       'content-type': 'application/json',
       'x-company-id': COMPANY_ID,
@@ -308,5 +322,106 @@ describe('Leads -> Click persisted handoff contract', () => {
         event_payload: expect.objectContaining({ event: 'lead.qualified' }),
       }),
     ]);
+  });
+
+  it('replays audited retry_pending lead.qualified payloads through the real Click route without duplicate deals', async () => {
+    const capture = await captureLeadsFromSourceDb(context, {
+      fonte: 'site',
+      query: { origem: 'retry-e2e' },
+      records: [
+        {
+          empresa_nome: 'Lead Retry Growth',
+          contato_nome: 'Bruno Retry',
+          email: 'bruno.retry@leadgrowth.example',
+          cargo: 'Diretor de Marketing',
+          setor: 'marketing digital',
+          porte: 'medio',
+          uf: 'SP',
+          funcionarios: 55,
+          faturamento: 2_100_000,
+          url_site: 'https://retry-growth.example',
+          tecnologias: ['HubSpot', 'Performance'],
+        },
+      ],
+    });
+
+    const lead = capture.leads[0];
+    if (!lead?.id) throw new Error('Expected capture to persist a scored lead.');
+
+    const persistedLead = fakeDb.leads_leads.find((row) => row.id === lead.id);
+    if (!persistedLead) throw new Error('Expected persisted lead row.');
+    Object.assign(persistedLead, { email_valido: 'safe' });
+
+    for (const stage of ['email_validado', 'icp_matching', 'scoring', 'redacao', 'cadencia'] as const) {
+      await updateLeadStageDb(context, lead.id, stage, { reason: `retry_e2e_${stage}` });
+    }
+
+    fakeDb.leads_email_cadencias.push(
+      ...[1, 2, 3, 4].map((toque) => ({
+        id: crypto.randomUUID(),
+        empresa_id: COMPANY_ID,
+        lead_id: lead.id,
+        toque,
+        dominio_id: '44444444-4444-4444-8444-444444444444',
+        status: toque === 4 ? 'respondido' : 'enviado',
+        resposta_tipo: toque === 4 ? 'positiva' : undefined,
+        resposta_conteudo: toque === 4 ? 'Tenho interesse, pode enviar proposta.' : undefined,
+        subject: `Retry toque ${toque}`,
+        body: `Retry mensagem ${toque}`,
+        agente: 'cadenciador-principal',
+        enviado_em: `2026-05-20T1${toque}:30:00.000Z`,
+        created_at: `2026-05-20T1${toque}:30:00.000Z`,
+      })),
+    );
+
+    const initialResponse = await postLeadHandoff(handoffRequest(lead.id));
+    const initialBody = await initialResponse.json();
+    expect(initialResponse.status).toBe(201);
+
+    fakeDb.leads_handoff_deliveries.push({
+      id: 'retry-delivery-real-click',
+      empresa_id: COMPANY_ID,
+      lead_id: lead.id,
+      event: 'lead.qualified',
+      status: 'retry_pending',
+      attempt: 1,
+      next_attempt_at: '2026-05-20T12:00:00.000Z',
+      event_payload: initialBody.handoff,
+      error_message: 'previous Click outage',
+      created_at: new Date(Date.now() + 1000).toISOString(),
+    });
+
+    const retryResponse = await postLeadHandoffRetries(retryRequest());
+    const retryBody = await retryResponse.json();
+
+    expect(retryResponse.status).toBe(200);
+    expect(retryBody).toEqual({
+      processed: 1,
+      results: [
+        expect.objectContaining({
+          lead_id: lead.id,
+          previous_delivery_id: 'retry-delivery-real-click',
+          status: 'sent',
+          attempt: 2,
+        }),
+      ],
+    });
+    expect(fakeDb.deals).toHaveLength(1);
+    expect(fakeDb.deals[0]).toEqual(expect.objectContaining({
+      id: initialBody.click.id,
+      lead_id: lead.id,
+      source: 'fbr_leads',
+      estagio: 'contato_inicial',
+    }));
+    expect(fakeDb.deal_events).toHaveLength(2);
+    expect(fakeDb.leads_handoff_deliveries.at(-1)).toEqual(expect.objectContaining({
+      lead_id: lead.id,
+      status: 'sent',
+      click_deal_id: initialBody.click.id,
+      http_status: 200,
+      attempt: 2,
+      event_payload: initialBody.handoff,
+      response_body: expect.objectContaining({ created: false }),
+    }));
   });
 });

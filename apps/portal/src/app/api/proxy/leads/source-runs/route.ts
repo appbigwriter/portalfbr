@@ -1,9 +1,8 @@
-import { contextFromHeaders } from '@/lib/leads/store-db';
 import { captureLeadsFromSourceDb, getSourceRunDb, listSourceRecordsByRunDb, listSourceRunsDb } from '@/lib/leads/source-capture';
-import { jsonError } from '../_shared';
+import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
@@ -21,7 +20,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {

@@ -1,8 +1,8 @@
-import { contextFromHeaders, listDomainsDb, createDomainDb, updateDomainDb, deleteDomainDb } from '@/lib/leads/store-db';
-import { jsonError } from '../_shared';
+import { listDomainsDb, createDomainDb, updateDomainDb, deleteDomainDb } from '@/lib/leads/store-db';
+import { contextOrResponse, jsonError } from '../_shared';
 
 export async function GET(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
@@ -28,7 +28,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const context = contextFromHeaders(request.headers);
+  const context = await contextOrResponse(request);
   if (context instanceof Response) return context;
 
   try {
