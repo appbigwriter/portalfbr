@@ -576,6 +576,7 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 
 - evento comercial gera reflexo financeiro
 - Evidencia registrada em 2026-05-14: Finance recebeu `payment.received` vindo de Sales pelo proxy documentado `POST /api/proxy/finance/recebimentos/sales-intake`; o teste cross-module verificou recebimento pendente e idempotencia sem leitura direta de banco entre modulos.
+- Evidencia registrada em 2026-05-28: a shell de Finance passou a renderizar KPIs derivados de `getDashboardKpis` e a propagar `companyId` real do contexto Finance para `AgentPicker`, removendo o KPI estatico de fixture e o `companyId="test-company-id"` da UI principal. Evidencia: Finance shell PASS com 4 testes; recortes obrigatorios MKT bridge/chat/runtime PASS; gates amplos `lint`, `typecheck`, `test` e `build` PASS.
 - recebimentos/pagamentos/auditoria/reconciliação/forecast funcionam com dados reais
 
 ---

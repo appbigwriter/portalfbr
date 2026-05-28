@@ -79,6 +79,24 @@ export async function POST(request: Request) {
       doc_path: estrategia.doc_path,
     });
 
+    if (process.env.NODE_ENV !== 'production') {
+      const { processExtraction } = await import('@/lib/mkt/workers/extrator');
+      const { createSupabaseServerClient: getSb } = await import('@/lib/supabase-admin');
+      const sb = getSb();
+      const { data: job } = await sb.from('mkt_processing_jobs')
+        .update({ status: 'processing', started_at: new Date().toISOString() })
+        .eq('estrategia_id', estrategia.id)
+        .eq('categoria', 'extracao')
+        .eq('status', 'pending')
+        .select()
+        .single();
+      if (job) {
+        processExtraction(job as never, context).catch((e) =>
+          console.error('[mkt/estrategias] inline extraction failed:', e instanceof Error ? e.message : e)
+        );
+      }
+    }
+
     const resp = Response.json({ estrategia }, { status: 201 });
     const headers = rateLimitHeaders(rl);
     for (const [k, v] of Object.entries(headers)) resp.headers.set(k, v);

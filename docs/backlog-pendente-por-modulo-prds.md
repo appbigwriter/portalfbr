@@ -419,7 +419,7 @@ Parcial/bloqueado por stories. O intake `Sales -> Finance` tem recorte validado,
 ### Falta fazer
 
 - Gestao completa de recebimentos.
-- Dashboard com KPIs financeiros.
+- Dashboard com KPIs financeiros persistidos alem da shell inicial ja conectada a `getDashboardKpis`.
 - Tabela de recebimentos com filtros, paginacao e cadastro.
 - Conciliacao de recebimentos com regras de divergencia.
 - Gestao completa de pagamentos.
@@ -440,6 +440,7 @@ Parcial/bloqueado por stories. O intake `Sales -> Finance` tem recorte validado,
 ### Integracao pendente ou a revalidar
 
 - `Sales -> Finance` tem recorte validado por `POST /api/proxy/finance/recebimentos/sales-intake`, mas precisa compor o fluxo financeiro completo.
+- 2026-05-28: a shell de Finance deixou de usar KPI estatico de fixture e deixou de enviar `companyId="test-company-id"` ao `AgentPicker`; `FinancePage` agora carrega KPIs via `getDashboardKpis` e passa `companyId`/KPIs para `FinanceShell`. Evidencia: Finance shell PASS com 4 testes; recut obrigatoria MKT bridge/chat PASS com 34 testes; recut operacional MKT PASS com 65 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal reportando 89 arquivos passados, 1 skipado, 351 testes passados e 9 skipados. Backbone Finance ainda segue parcial.
 
 ### Criterio de fechamento
 

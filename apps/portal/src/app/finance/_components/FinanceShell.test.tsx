@@ -1,16 +1,35 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { FinanceShell } from './FinanceShell';
+import { buildFinanceShellKpis, FinanceShell } from './FinanceShell';
+import type { DashboardKpis } from '@/lib/finance/types';
+
+const companyId = '11111111-1111-4111-8111-111111111111';
+const kpis: DashboardKpis = {
+  receita_total: 8500,
+  a_receber: 16200,
+  atrasados: 2,
+  divergencias: 1,
+  projecao_30d: 15000,
+  delta_percentual: 12.5,
+  receita_por_parceiro: [{ name: 'Apple Services', value: 8500 }],
+  receita_por_empresa: [{ name: companyId, value: 8500 }],
+};
+
+function renderFinanceShell() {
+  return render(<FinanceShell companyId={companyId} kpis={kpis} />);
+}
 
 describe('FinanceShell', () => {
   it('renders finance hero KPIs and module navigation links', () => {
-    render(<FinanceShell />);
+    renderFinanceShell();
 
     expect(screen.getByRole('heading', { name: 'Operacao financeira governada por agentes' })).toBeInTheDocument();
-    expect(screen.getByText('100% integrados')).toBeInTheDocument();
-    expect(screen.getByText('N empresas')).toBeInTheDocument();
-    expect(screen.getByText('0 transacoes sem rastreio')).toBeInTheDocument();
-    expect(screen.getByText('24h SLA')).toBeInTheDocument();
+    expect(screen.getByText('R$ 8.500')).toBeInTheDocument();
+    expect(screen.getByText('R$ 16.200')).toBeInTheDocument();
+    expect(screen.getByText('R$ 15.000')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('2 atrasados em aberto')).toBeInTheDocument();
+    expect(screen.getByText('+12.5% vs. periodo anterior')).toBeInTheDocument();
 
     const modules = screen.getByLabelText('Modulos Finance');
     ['Recebimentos', 'Pagamentos', 'Centro de Custo', 'Conciliacao', 'Forecasting', 'Auditoria'].forEach((name) => {
@@ -22,7 +41,7 @@ describe('FinanceShell', () => {
   });
 
   it('renders seven finance agent slots and wires AgentPicker finance filters', () => {
-    render(<FinanceShell />);
+    renderFinanceShell();
 
     const agentSection = screen.getByLabelText('Slots de agentes Finance');
     ['Vault', 'Intake', 'Payout', 'Ledger', 'Reconcile', 'Oracle', 'Sentinel'].forEach((name) => {
@@ -39,7 +58,7 @@ describe('FinanceShell', () => {
   });
 
   it('renders integrations and governance display rows', () => {
-    render(<FinanceShell />);
+    renderFinanceShell();
 
     const integrations = screen.getByLabelText('Integracoes Finance');
     ['FBR-Sales', 'Click', 'Dev', 'Suporte', 'Leads', 'Players Externos', 'Bancos/Fintechs'].forEach((source) => {
@@ -50,5 +69,19 @@ describe('FinanceShell', () => {
     ['<= R$500', 'R$500-5k', '> R$5k', 'CFO', 'Gestor', 'Analista', 'Auditor', 'Owner'].forEach((item) => {
       expect(within(governance).getAllByText(item).length).toBeGreaterThan(0);
     });
+  });
+
+  it('derives shell KPIs from persisted dashboard values instead of static fixture copy', () => {
+    const shellKpis = buildFinanceShellKpis(kpis).map((item) => ({
+      ...item,
+      value: item.value.replace(/\u00a0/g, ' '),
+    }));
+
+    expect(shellKpis).toEqual([
+      expect.objectContaining({ id: 'receita-total', value: 'R$ 8.500' }),
+      expect.objectContaining({ id: 'a-receber', value: 'R$ 16.200', detail: '2 atrasados em aberto' }),
+      expect.objectContaining({ id: 'projecao-30d', value: 'R$ 15.000', detail: '+12.5% vs. periodo anterior' }),
+      expect.objectContaining({ id: 'divergencias', value: '1' }),
+    ]);
   });
 });

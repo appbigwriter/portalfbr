@@ -3,20 +3,26 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AgentPicker } from '@fbr/ui';
+import type { DashboardKpis, FinanceKpi } from '@/lib/finance/types';
 import {
   arvaFinanceAgents,
   financeAgentSlots,
   financeApprovalLimits,
   financeGovernanceRoles,
   financeIntegrations,
-  financeKpis,
   financeModules,
 } from '@/lib/finance/fixtures';
 
 const financeAgentTags = ['financeiro', 'contabilidade'];
 
-export function FinanceShell() {
+interface FinanceShellProps {
+  companyId: string;
+  kpis: DashboardKpis;
+}
+
+export function FinanceShell({ companyId, kpis }: FinanceShellProps) {
   const [linkedAgents, setLinkedAgents] = useState(arvaFinanceAgents.slice(0, 3));
+  const financeKpis = useMemo(() => buildFinanceShellKpis(kpis), [kpis]);
   const visibleArvaAgents = useMemo(
     () => arvaFinanceAgents.filter((agent) => agent.tags.some((tag) => financeAgentTags.includes(tag))),
     [],
@@ -80,7 +86,7 @@ export function FinanceShell() {
 
       <section aria-label="Seletor de agentes Finance" className="finance-section">
         <AgentPicker
-          companyId="test-company-id"
+          companyId={companyId}
           agents={visibleArvaAgents}
           linkedAgents={linkedAgents}
           moduleTags={financeAgentTags}
@@ -148,4 +154,46 @@ export function FinanceShell() {
       </section>
     </main>
   );
+}
+
+export function buildFinanceShellKpis(kpis: DashboardKpis): FinanceKpi[] {
+  return [
+    {
+      id: 'receita-total',
+      label: 'Receita recebida',
+      value: formatCurrency(kpis.receita_total),
+      detail: 'Recebimentos conciliados no periodo',
+    },
+    {
+      id: 'a-receber',
+      label: 'A receber',
+      value: formatCurrency(kpis.a_receber),
+      detail: `${kpis.atrasados} atrasados em aberto`,
+    },
+    {
+      id: 'projecao-30d',
+      label: 'Projecao 30d',
+      value: formatCurrency(kpis.projecao_30d ?? 0),
+      detail: `${formatSignedPercent(kpis.delta_percentual)} vs. periodo anterior`,
+    },
+    {
+      id: 'divergencias',
+      label: 'Divergencias',
+      value: String(kpis.divergencias),
+      detail: 'Itens aguardando revisao humana',
+    },
+  ];
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatSignedPercent(value: number) {
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value}%`;
 }
