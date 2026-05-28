@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createSupabaseServerClient } from '../supabase-admin';
+import { createSupabaseServerClient, createSupabaseServiceClient } from '../supabase-admin';
 import type {
   MktEstrategia,
   MktDiagnostico,
@@ -132,7 +132,7 @@ export async function createEstrategia(context: MktRequestContext, data: unknown
     updated_at: now(),
   });
 
-  const supabase = createSupabaseServerClient();
+  const supabase = createSupabaseServiceClient();
   const { data: est, error } = await supabase.from('mkt_estrategias').insert(validated).select().single();
   
   if (error) throw new Error(error.message);

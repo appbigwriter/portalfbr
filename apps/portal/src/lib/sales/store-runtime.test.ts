@@ -4,11 +4,50 @@ import { describe, expect, it } from 'vitest';
 import { buildSalesMediaKitPdfBuffer, buildSalesMediaKitSections, buildSalesMediaKitStoragePath } from './store';
 
 describe('Sales production store runtime guards', () => {
+  it('replaces permissive Sales RLS policies with company-scoped isolation', () => {
+    const migration = readFileSync(
+      join(process.cwd(), '../../supabase/migrations/20260527000003_sales_design_creative_approvals.sql'),
+      'utf8',
+    ).replace(/\s+/g, ' ').toLowerCase();
+
+    [
+      'sales_partners',
+      'sales_partner_events',
+      'sales_espacos',
+      'sales_rate_cards',
+      'sales_receitas',
+      'sales_anomalies',
+      'sales_media_kits',
+      'sales_finance_delivery_attempts',
+      'sales_design_creative_approvals',
+    ].forEach((table) => {
+      expect(migration).toContain(`drop policy if exists "${table}_allow_all" on public.${table}`);
+      expect(migration).toContain(`create policy "${table}_company_isolation" on public.${table}`);
+    });
+
+    expect(migration).toContain('create or replace function public.sales_current_company_id()');
+    expect(migration).toContain('auth.jwt()');
+    expect(migration).toContain('company_id = public.sales_current_company_id()');
+    expect(migration).not.toContain('using (true) with check (true)');
+  });
+
   it('does not use random values for fallback company identifiers', () => {
     const source = readFileSync(join(process.cwd(), 'src/lib/sales/store.ts'), 'utf8');
 
     expect(source).not.toContain('Math.random');
     expect(source).toContain('empresa-alpha-${dummyId.slice(0, 8)}');
+  });
+
+  it('keeps fixture-array duplicate checks behind the test fixture gate', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/sales/store.ts'), 'utf8');
+    const ingestDealClosed = source.slice(
+      source.indexOf('export async function ingestDealClosed'),
+      source.indexOf('export async function createPartner'),
+    );
+
+    expect(ingestDealClosed.indexOf('const existingFixture = testPartners.find'))
+      .toBeGreaterThan(ingestDealClosed.indexOf('if (useFixtureStore()) {'));
+    expect(ingestDealClosed).toMatch(/if \(useFixtureStore\(\)\) \{\s+const existingFixture = testPartners\.find/s);
   });
 
   it('builds media kit artifacts from the PRD Supabase storage path instead of example domains', async () => {

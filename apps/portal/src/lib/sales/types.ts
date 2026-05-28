@@ -86,6 +86,7 @@ export const PartnerEventTypeSchema = z.enum([
   'pausa_iniciada',
   'pausa_encerrada',
   'parceiro_encerrado',
+  'criativo_aprovado',
   'nota_adicionada',
 ]);
 export type PartnerEventType = z.infer<typeof PartnerEventTypeSchema>;
@@ -310,6 +311,20 @@ export const DealClosedEventSchema = z.object({
   }),
 });
 export type DealClosedEvent = z.infer<typeof DealClosedEventSchema>;
+
+export const DesignCreativeApprovedEventSchema = z.object({
+  event: z.literal('criativo_aprovado'),
+  data: z.object({
+    arte_id: z.string().uuid(),
+    empresa_id: z.string().uuid(),
+    job_id: z.string().uuid().optional(),
+    brand_kit_id: z.string().uuid().optional(),
+    formato: z.string().min(1),
+    status: z.enum(['aprovado', 'publicado']),
+    approved_at: z.string(),
+  }),
+});
+export type DesignCreativeApprovedEvent = z.infer<typeof DesignCreativeApprovedEventSchema>;
 
 export const PaymentReceivedForwardSchema = z.object({
   event: z.literal('payment.received'),

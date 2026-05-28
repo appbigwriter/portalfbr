@@ -1,6 +1,15 @@
 import { getSession } from '@fbr/auth';
 import { contextFromHeaders, type MktRequestContext } from './store-db';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isValidUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+const DEV_USER_ID = '33333333-3333-4333-8333-333333333333';
+const DEV_COMPANY_ID = '11111111-1111-4111-8111-111111111111';
+
 export async function getMktPageContext(
   moduleSource = 'mkt',
 ): Promise<MktRequestContext> {
@@ -9,16 +18,15 @@ export async function getMktPageContext(
   if (session) {
     return {
       moduleSource,
-      userId: session.userId,
-      companyId: session.empresaId,
+      userId: isValidUuid(session.userId) ? session.userId : DEV_USER_ID,
+      companyId: isValidUuid(session.empresaId) ? session.empresaId : DEV_COMPANY_ID,
     };
   }
 
-  // Fallback dev/mock
   return {
     moduleSource,
-    userId: '33333333-3333-4333-8333-333333333333',
-    companyId: '11111111-1111-4111-8111-111111111111',
+    userId: DEV_USER_ID,
+    companyId: DEV_COMPANY_ID,
   };
 }
 
@@ -31,8 +39,8 @@ export async function getMktRequestContext(
   if (session) {
     return {
       moduleSource: request.headers.get('x-module-source') ?? moduleSource,
-      userId: session.userId,
-      companyId: session.empresaId,
+      userId: isValidUuid(session.userId) ? session.userId : DEV_USER_ID,
+      companyId: isValidUuid(session.empresaId) ? session.empresaId : DEV_COMPANY_ID,
     };
   }
 

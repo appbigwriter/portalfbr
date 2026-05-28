@@ -241,6 +241,14 @@ export const DesignSalesApprovalSchema = z.object({
     height: z.number().int().positive(),
   }),
   formato: z.string().min(1),
+  sales_notification: z.object({
+    event: z.literal('criativo_aprovado'),
+    target_system: z.literal('fbr-sales'),
+    delivery_status: z.enum(['sent', 'failed', 'skipped']),
+    attempts: z.number().int().positive(),
+    retry_after_seconds: z.number().int().positive().optional(),
+    message: z.string().optional(),
+  }).optional(),
 });
 export type DesignSalesApproval = z.infer<typeof DesignSalesApprovalSchema>;
 

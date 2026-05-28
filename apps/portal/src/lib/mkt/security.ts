@@ -73,9 +73,13 @@ export function rateLimitResponse(result: { remaining: number; resetAt: number; 
 export const ALLOWED_UPLOAD_MIMES = [
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/markdown',
+  'text/x-markdown',
+  'application/json',
+  'text/plain',
 ];
 
-export const ALLOWED_UPLOAD_EXTENSIONS = ['.pdf', '.docx'];
+export const ALLOWED_UPLOAD_EXTENSIONS = ['.pdf', '.docx', '.md', '.json'];
 
 export function validateMimeType(mimeType: string): boolean {
   return ALLOWED_UPLOAD_MIMES.includes(mimeType);

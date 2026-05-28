@@ -20,6 +20,8 @@ import {
   TransitionStageBodySchema,
   DealClosedEvent,
   DealClosedEventSchema,
+  DesignCreativeApprovedEvent,
+  DesignCreativeApprovedEventSchema,
   PaymentReceivedForward,
   AnomalyReviewBody,
   AnomalyReviewBodySchema,
@@ -33,6 +35,30 @@ export interface SalesRequestContext {
   companyId: string;
   userId: string;
   moduleSource: string;
+}
+
+export type SalesAgentStatus = 'idle' | 'running' | 'error';
+
+export interface SalesAgentLog {
+  id: string;
+  agent_slot: string;
+  event_type: string;
+  message: string;
+  duration_ms: number | null;
+  success: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SalesAgentSnapshot {
+  slot: string;
+  nome: string;
+  funcao: string;
+  trigger: string;
+  schedule: string;
+  status: SalesAgentStatus;
+  last_event_at?: string | null;
+  metrics: Record<string, number>;
 }
 
 export class SalesValidationError extends Error {
@@ -51,10 +77,77 @@ const SALES_MEDIA_KITS_BUCKET = 'media-kits';
 const SALES_MEDIA_KIT_DOWNLOAD_TTL_SECONDS = 60 * 60;
 const SALES_MEDIA_KIT_SHARE_TTL_SECONDS = 30 * 24 * 60 * 60;
 
+const SALES_AGENT_DEFINITIONS = [
+  {
+    slot: 'maia_mendes',
+    nome: 'Maia Mendes',
+    funcao: 'Gerente Comercial Virtual',
+    trigger: 'partner.created, anomaly.detected, manual.request',
+    schedule: 'continuous',
+  },
+  {
+    slot: 'prospector',
+    nome: 'Prospector',
+    funcao: 'Identifica novas redes e oportunidades',
+    trigger: 'weekly.cron, fbr_click.keyword_match',
+    schedule: 'weekly:sunday:02:00',
+  },
+  {
+    slot: 'proposta_bot',
+    nome: 'Proposta Bot',
+    funcao: 'Gera propostas comerciais personalizadas',
+    trigger: 'partner.stage.negociacao',
+    schedule: 'event-driven',
+  },
+  {
+    slot: 'onboarding_bot',
+    nome: 'Onboarding Bot',
+    funcao: 'Conduz onboarding tecnico do parceiro',
+    trigger: 'partner.stage.onboarding',
+    schedule: 'event-driven',
+  },
+  {
+    slot: 'monitor_sla',
+    nome: 'Monitor SLA',
+    funcao: 'Monitora SLA de pagamento e contratos',
+    trigger: 'daily.cron, sla.threshold',
+    schedule: 'daily:08:00',
+  },
+  {
+    slot: 'reconciliador',
+    nome: 'Reconciliador',
+    funcao: 'Reconcilia valores esperados e recebidos',
+    trigger: 'daily.cron, payment.received',
+    schedule: 'daily:06:00',
+  },
+  {
+    slot: 'anomaly_detector',
+    nome: 'Anomaly Detector',
+    funcao: 'Detecta anomalias financeiras e operacionais',
+    trigger: 'post.reconciliation, hourly.cron',
+    schedule: 'hourly',
+  },
+  {
+    slot: 'media_kit_bot',
+    nome: 'Media Kit Bot',
+    funcao: 'Gera e atualiza media kits',
+    trigger: 'manual.request, quarterly.refresh',
+    schedule: 'on-demand:quarterly',
+  },
+  {
+    slot: 'notification_agent',
+    nome: 'Notification Agent',
+    funcao: 'Envia notificacoes e alertas comerciais',
+    trigger: 'anomaly.detected, sla.violation, contract.expiring',
+    schedule: 'event-driven',
+  },
+] as const;
+
 let testPartners: Partner[] = [];
 let testReceitas: Receita[] = [];
 let testPartnerEvents: PartnerEvent[] = [];
 let testFinanceDeliveryAttempts: SalesFinanceDeliveryAttempt[] = [];
+let testDesignCreativeApprovals: SalesDesignCreativeApproval[] = [];
 
 function useFixtureStore() {
   return process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST_WORKER_ID);
@@ -196,12 +289,14 @@ export async function resetSalesStoreForTests() {
     testReceitas = [];
     testPartnerEvents = [];
     testFinanceDeliveryAttempts = [];
+    testDesignCreativeApprovals = [];
     return;
   }
 
   const supabase = getServiceSupabase();
   
   // Clean tables
+  await supabase.from('sales_design_creative_approvals').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_finance_delivery_attempts').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_partner_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
   await supabase.from('sales_receitas').delete().neq('id', '00000000-0000-0000-0000-000000000000');
@@ -279,6 +374,89 @@ export function validateSalesClickWebhookSignature(payload: string, signature: s
   if (receivedBuffer.length !== expectedBuffer.length || !timingSafeEqual(receivedBuffer, expectedBuffer)) {
     throw new SalesValidationError('Invalid webhook signature.', 401);
   }
+}
+
+export const buildSalesDesignWebhookSignature = buildSalesClickWebhookSignature;
+export const validateSalesDesignWebhookSignature = validateSalesClickWebhookSignature;
+
+export interface SalesDesignCreativeApproval {
+  id: string;
+  company_id: string;
+  arte_id: string;
+  job_id?: string | null;
+  brand_kit_id?: string | null;
+  formato: string;
+  status: DesignCreativeApprovedEvent['data']['status'];
+  approved_at: string;
+  source_event: 'criativo_aprovado';
+  delivery_status: 'received';
+  payload: DesignCreativeApprovedEvent;
+  received_at: string;
+}
+
+export async function ingestDesignCreativeApproved(data: unknown) {
+  let payload: DesignCreativeApprovedEvent;
+  try {
+    payload = DesignCreativeApprovedEventSchema.parse(data);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const hasMissingRequired = error.issues.some(
+        (issue) => issue.code === 'invalid_type' && issue.received === 'undefined'
+      );
+      throw new SalesValidationError(
+        hasMissingRequired ? 'Required fields are missing.' : 'Payload validation failed.',
+        hasMissingRequired ? 400 : 422,
+        error.issues
+      );
+    }
+    throw error;
+  }
+
+  const approval: SalesDesignCreativeApproval = {
+    id: crypto.randomUUID(),
+    company_id: payload.data.empresa_id,
+    arte_id: payload.data.arte_id,
+    job_id: payload.data.job_id ?? null,
+    brand_kit_id: payload.data.brand_kit_id ?? null,
+    formato: payload.data.formato,
+    status: payload.data.status,
+    approved_at: payload.data.approved_at,
+    source_event: 'criativo_aprovado',
+    delivery_status: 'received',
+    payload,
+    received_at: now(),
+  };
+
+  if (useFixtureStore()) {
+    const existing = testDesignCreativeApprovals.find(
+      (item) => item.company_id === approval.company_id && item.arte_id === approval.arte_id,
+    );
+    if (existing) return { created: false, approval: existing };
+
+    testDesignCreativeApprovals.push(approval);
+    return { created: true, approval };
+  }
+
+  const supabase = getServiceSupabase();
+  const { data: existing, error: existingError } = await supabase
+    .from('sales_design_creative_approvals')
+    .select('*')
+    .eq('company_id', approval.company_id)
+    .eq('arte_id', approval.arte_id)
+    .maybeSingle();
+
+  if (existingError) throw new Error(existingError.message);
+  if (existing) return { created: false, approval: existing };
+
+  const { data: created, error: insertError } = await supabase
+    .from('sales_design_creative_approvals')
+    .insert(approval)
+    .select()
+    .single();
+
+  if (insertError) throw new Error(insertError.message);
+
+  return { created: true, approval: created };
 }
 
 export function parsePartnersQuery(url: string): PartnersQuery {
@@ -413,11 +591,11 @@ export async function ingestDealClosed(context: SalesRequestContext, data: unkno
   }
 
   const { userId, companyId } = await resolveUuids(context);
-  const existingFixture = testPartners.find(
-    (partner) => partner.company_id === companyId && partner.nome.toLowerCase() === payload.data.empresa_nome.toLowerCase(),
-  );
 
   if (useFixtureStore()) {
+    const existingFixture = testPartners.find(
+      (partner) => partner.company_id === companyId && partner.nome.toLowerCase() === payload.data.empresa_nome.toLowerCase(),
+    );
     if (existingFixture) return { created: false, partner: existingFixture };
 
     const partner = PartnerSchema.parse({
@@ -1889,6 +2067,314 @@ async function loadSalesMediaKitContent(
   return {
     inventario: (inventario ?? []) as EspacoPublicitario[],
     rateCards: ((rateCards ?? []) as RateCard[]).filter((item) => espacoIds.has(String(item.espaco_id))),
+  };
+}
+
+function asRows(data: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+}
+
+function rowDate(row: Record<string, unknown>): string | null {
+  const value = row.created_at ?? row.updated_at ?? row.received_at;
+  return typeof value === 'string' ? value : null;
+}
+
+function salesAgentSlotForPartnerEvent(eventType: string, targetStage?: unknown) {
+  if (eventType === 'anomalia_detectada' || eventType === 'sla_violado') return 'anomaly_detector';
+  if (eventType === 'pagamento_recebido') return 'reconciliador';
+  if (eventType === 'criativo_aprovado') return 'notification_agent';
+  if (eventType === 'onboarding_iniciado' || eventType === 'onboarding_concluido' || targetStage === 'onboarding') return 'onboarding_bot';
+  if (eventType === 'proposta_enviada' || eventType === 'proposta_aceita' || eventType === 'proposta_rejeitada' || targetStage === 'negociacao' || targetStage === 'contract') return 'proposta_bot';
+  if (eventType === 'transicao_estagio') return 'maia_mendes';
+  return 'maia_mendes';
+}
+
+function latestDate(values: Array<string | null | undefined>) {
+  const timestamps = values
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .map((value) => new Date(value).getTime())
+    .filter(Number.isFinite);
+
+  if (timestamps.length === 0) return null;
+  return new Date(Math.max(...timestamps)).toISOString();
+}
+
+function buildSalesAgentLogs(input: {
+  partnerEvents: Array<Record<string, unknown>>;
+  anomalies: Array<Record<string, unknown>>;
+  mediaKits: Array<Record<string, unknown>>;
+  financeAttempts: Array<Record<string, unknown>>;
+  designApprovals: Array<Record<string, unknown>>;
+}): SalesAgentLog[] {
+  const eventLogs = input.partnerEvents.map((event) => ({
+    id: String(event.id ?? crypto.randomUUID()),
+    agent_slot: salesAgentSlotForPartnerEvent(String(event.tipo ?? 'partner_event'), event.para),
+    event_type: String(event.tipo ?? 'partner_event'),
+    message: String(event.descricao ?? 'Evento comercial registrado.'),
+    duration_ms: typeof event.duration_ms === 'number' ? event.duration_ms : null,
+    success: true,
+    metadata: {
+      partner_id: event.partner_id ?? null,
+      de: event.de ?? null,
+      para: event.para ?? null,
+      actor_type: event.actor_type ?? null,
+    },
+    created_at: rowDate(event) ?? now(),
+  }));
+
+  const anomalyLogs = input.anomalies.map((anomaly) => ({
+    id: String(anomaly.id ?? crypto.randomUUID()),
+    agent_slot: String(anomaly.severidade) === 'critica' ? 'notification_agent' : 'anomaly_detector',
+    event_type: 'anomaly.' + String(anomaly.status ?? 'recorded'),
+    message: String(anomaly.descricao ?? 'Anomalia comercial registrada.'),
+    duration_ms: typeof anomaly.duration_ms === 'number' ? anomaly.duration_ms : null,
+    success: String(anomaly.status ?? '') !== 'pendente_revisao' || String(anomaly.severidade ?? '') !== 'critica',
+    metadata: {
+      anomaly_id: anomaly.id ?? null,
+      tipo: anomaly.tipo ?? null,
+      severidade: anomaly.severidade ?? null,
+      status: anomaly.status ?? null,
+    },
+    created_at: rowDate(anomaly) ?? now(),
+  }));
+
+  const mediaKitLogs = input.mediaKits.map((kit) => ({
+    id: String(kit.id ?? crypto.randomUUID()),
+    agent_slot: 'media_kit_bot',
+    event_type: 'media_kit.' + String(kit.status ?? 'unknown'),
+    message: `Media kit ${String(kit.status ?? 'registrado')} para ${String(kit.produto_nome ?? kit.produto_id ?? 'produto')}.`,
+    duration_ms: typeof kit.duration_ms === 'number' ? kit.duration_ms : null,
+    success: String(kit.status ?? '') !== 'erro',
+    metadata: {
+      media_kit_id: kit.id ?? null,
+      produto_id: kit.produto_id ?? null,
+      storage_path: kit.storage_path ?? null,
+    },
+    created_at: rowDate(kit) ?? now(),
+  }));
+
+  const financeLogs = input.financeAttempts.map((attempt) => ({
+    id: String(attempt.id ?? crypto.randomUUID()),
+    agent_slot: String(attempt.status ?? '') === 'failed' ? 'notification_agent' : 'reconciliador',
+    event_type: 'finance_delivery.' + String(attempt.status ?? 'unknown'),
+    message: String(attempt.status ?? '') === 'sent'
+      ? 'Evento payment.received entregue ao FBR-Finance.'
+      : String(attempt.error_message ?? 'Tentativa de entrega Finance registrada.'),
+    duration_ms: typeof attempt.duration_ms === 'number' ? attempt.duration_ms : null,
+    success: String(attempt.status ?? '') === 'sent',
+    metadata: {
+      receita_id: attempt.receita_id ?? null,
+      endpoint: attempt.endpoint ?? null,
+      retry_count: attempt.retry_count ?? 0,
+    },
+    created_at: rowDate(attempt) ?? now(),
+  }));
+
+  const designLogs = input.designApprovals.map((approval) => ({
+    id: String(approval.id ?? crypto.randomUUID()),
+    agent_slot: 'notification_agent',
+    event_type: 'design.creative_approved',
+    message: `Criativo ${String(approval.status ?? 'aprovado')} recebido do FBR-Design.`,
+    duration_ms: typeof approval.duration_ms === 'number' ? approval.duration_ms : null,
+    success: true,
+    metadata: {
+      arte_id: approval.arte_id ?? null,
+      job_id: approval.job_id ?? null,
+      formato: approval.formato ?? null,
+    },
+    created_at: rowDate(approval) ?? now(),
+  }));
+
+  return [...eventLogs, ...anomalyLogs, ...mediaKitLogs, ...financeLogs, ...designLogs]
+    .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime())
+    .slice(0, 100);
+}
+
+function buildSalesAgentSnapshots(input: {
+  partners: Array<Record<string, unknown>>;
+  receitas: Array<Record<string, unknown>>;
+  anomalies: Array<Record<string, unknown>>;
+  mediaKits: Array<Record<string, unknown>>;
+  financeAttempts: Array<Record<string, unknown>>;
+  logs: SalesAgentLog[];
+}): SalesAgentSnapshot[] {
+  const stalledPartners = input.partners.filter((partner) => {
+    if (partner.estagio === 'active' || partner.estagio === 'encerrado') return false;
+    const updatedAt = typeof partner.updated_at === 'string' ? partner.updated_at : typeof partner.created_at === 'string' ? partner.created_at : now();
+    const ageDays = (Date.now() - new Date(updatedAt).getTime()) / (1000 * 60 * 60 * 24);
+    return ageDays > 14;
+  });
+  const pendingReceitas = input.receitas.filter((receita) => receita.status === 'pendente');
+  const pendingAnomalies = input.anomalies.filter((anomaly) => anomaly.status === 'pendente_revisao');
+  const criticalAnomalies = pendingAnomalies.filter((anomaly) => anomaly.severidade === 'critica');
+  const failedFinanceAttempts = input.financeAttempts.filter((attempt) => attempt.status === 'failed');
+  const skippedFinanceAttempts = input.financeAttempts.filter((attempt) => attempt.status === 'skipped');
+  const mediaKitsGenerating = input.mediaKits.filter((kit) => kit.status === 'gerando');
+  const mediaKitsFailed = input.mediaKits.filter((kit) => kit.status === 'erro');
+
+  return SALES_AGENT_DEFINITIONS.map((definition) => {
+    const agentLogs = input.logs.filter((log) => log.agent_slot === definition.slot);
+    let status: SalesAgentStatus = 'idle';
+    const metrics: Record<string, number> = { events: agentLogs.length };
+
+    if (definition.slot === 'maia_mendes') {
+      metrics.open_partners = input.partners.filter((partner) => partner.estagio !== 'encerrado').length;
+      status = agentLogs.length > 0 || metrics.open_partners > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'prospector') {
+      metrics.prospects = input.partners.filter((partner) => partner.estagio === 'prospect').length;
+      status = metrics.prospects > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'proposta_bot') {
+      metrics.negotiations = input.partners.filter((partner) => partner.estagio === 'negociacao' || partner.estagio === 'contract').length;
+      status = metrics.negotiations > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'onboarding_bot') {
+      metrics.onboarding = input.partners.filter((partner) => partner.estagio === 'onboarding').length;
+      status = metrics.onboarding > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'monitor_sla') {
+      metrics.stalled_partners = stalledPartners.length;
+      status = metrics.stalled_partners > 0 ? 'error' : 'idle';
+    } else if (definition.slot === 'reconciliador') {
+      metrics.pending_revenues = pendingReceitas.length;
+      metrics.skipped_finance_attempts = skippedFinanceAttempts.length;
+      status = metrics.pending_revenues > 0 || skippedFinanceAttempts.length > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'anomaly_detector') {
+      metrics.pending_anomalies = pendingAnomalies.length;
+      status = pendingAnomalies.length > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'media_kit_bot') {
+      metrics.generating_media_kits = mediaKitsGenerating.length;
+      metrics.failed_media_kits = mediaKitsFailed.length;
+      status = mediaKitsFailed.length > 0 ? 'error' : mediaKitsGenerating.length > 0 ? 'running' : 'idle';
+    } else if (definition.slot === 'notification_agent') {
+      metrics.critical_anomalies = criticalAnomalies.length;
+      metrics.failed_finance_attempts = failedFinanceAttempts.length;
+      status = criticalAnomalies.length > 0 || failedFinanceAttempts.length > 0 ? 'error' : agentLogs.length > 0 ? 'running' : 'idle';
+    }
+
+    return {
+      ...definition,
+      status,
+      last_event_at: latestDate(agentLogs.map((log) => log.created_at)),
+      metrics,
+    };
+  });
+}
+
+export async function listSalesAgents(context: SalesRequestContext) {
+  const { companyId } = await resolveUuids(context);
+
+  if (useFixtureStore()) {
+    const partnerIds = new Set(testPartners.filter((partner) => partner.company_id === companyId).map((partner) => partner.id));
+    const partnerEvents = testPartnerEvents.filter((event) => partnerIds.has(event.partner_id));
+    const financeAttempts = testFinanceDeliveryAttempts.filter((attempt) => attempt.company_id === companyId);
+    const designApprovals = testDesignCreativeApprovals.filter((approval) => approval.company_id === companyId);
+    const partners = testPartners.filter((partner) => partner.company_id === companyId) as Array<Record<string, unknown>>;
+    const receitas = testReceitas.filter((receita) => receita.company_id === companyId) as Array<Record<string, unknown>>;
+    const logs = buildSalesAgentLogs({
+      partnerEvents: partnerEvents as Array<Record<string, unknown>>,
+      anomalies: [],
+      mediaKits: [],
+      financeAttempts: financeAttempts as unknown as Array<Record<string, unknown>>,
+      designApprovals: designApprovals as unknown as Array<Record<string, unknown>>,
+    });
+
+    return {
+      source: 'fixture-sales-runtime',
+      agents: buildSalesAgentSnapshots({ partners, receitas, anomalies: [], mediaKits: [], financeAttempts: financeAttempts as unknown as Array<Record<string, unknown>>, logs }),
+      logs,
+    };
+  }
+
+  const supabase = getServiceSupabase();
+  const [
+    partnersResult,
+    receitasResult,
+    anomaliesResult,
+    mediaKitsResult,
+    financeAttemptsResult,
+    designApprovalsResult,
+    partnerEventsResult,
+  ] = await Promise.all([
+    supabase.from('sales_partners').select('*').eq('company_id', companyId),
+    supabase.from('sales_receitas').select('*').eq('company_id', companyId),
+    supabase.from('sales_anomalies').select('*').eq('company_id', companyId),
+    supabase.from('sales_media_kits').select('*').eq('company_id', companyId),
+    supabase.from('sales_finance_delivery_attempts').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(50),
+    supabase.from('sales_design_creative_approvals').select('*').eq('company_id', companyId).order('received_at', { ascending: false }).limit(50),
+    supabase.from('sales_partner_events').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(100),
+  ]);
+
+  const firstError = [
+    partnersResult.error,
+    receitasResult.error,
+    anomaliesResult.error,
+    mediaKitsResult.error,
+    financeAttemptsResult.error,
+    designApprovalsResult.error,
+    partnerEventsResult.error,
+  ].find(Boolean);
+  if (firstError) throw new Error(firstError.message);
+
+  const partners = asRows(partnersResult.data);
+  const receitas = asRows(receitasResult.data);
+  const anomalies = asRows(anomaliesResult.data);
+  const mediaKits = asRows(mediaKitsResult.data);
+  const financeAttempts = asRows(financeAttemptsResult.data);
+  const logs = buildSalesAgentLogs({
+    partnerEvents: asRows(partnerEventsResult.data),
+    anomalies,
+    mediaKits,
+    financeAttempts,
+    designApprovals: asRows(designApprovalsResult.data),
+  });
+
+  return {
+    source: 'persisted-sales-runtime',
+    agents: buildSalesAgentSnapshots({ partners, receitas, anomalies, mediaKits, financeAttempts, logs }),
+    logs,
+  };
+}
+
+function normalizeSalesAgentIdentifier(value: string) {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+export async function listSalesAgentLogs(
+  context: SalesRequestContext,
+  agentName: string,
+  options: { limit?: number; before?: string | null } = {},
+) {
+  const snapshot = await listSalesAgents(context);
+  const normalizedAgentName = normalizeSalesAgentIdentifier(agentName);
+  const agent = snapshot.agents.find((item) =>
+    item.slot === normalizedAgentName || normalizeSalesAgentIdentifier(item.nome) === normalizedAgentName
+  );
+
+  if (!agent) {
+    throw new SalesValidationError('Sales agent not found.', 404, {
+      available_agents: snapshot.agents.map((item) => item.slot),
+    });
+  }
+
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 100);
+  const beforeTime = options.before ? Date.parse(options.before) : Number.NaN;
+  const scopedLogs = snapshot.logs
+    .filter((log) => log.agent_slot === agent.slot)
+    .filter((log) => !Number.isFinite(beforeTime) || Date.parse(log.created_at) < beforeTime)
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+  const page = scopedLogs.slice(0, limit + 1);
+  const hasMore = page.length > limit;
+  const logs = hasMore ? page.slice(0, limit) : page;
+
+  return {
+    source: snapshot.source,
+    agent,
+    logs,
+    pagination: {
+      limit,
+      returned: logs.length,
+      before: options.before ?? null,
+      nextBefore: hasMore ? logs.at(-1)?.created_at ?? null : null,
+      hasMore,
+    },
   };
 }
 

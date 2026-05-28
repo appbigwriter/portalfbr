@@ -161,5 +161,11 @@ describe('Design proxy routes', () => {
     expect(webhookBody.webhook.body.event).toBe('brand_kit.updated');
     expect(exportBody.export.url).toContain('.pdf');
     expect(approvalBody.approval.status).toBe('aprovado');
+    expect(approvalBody.approval.sales_notification).toEqual(expect.objectContaining({
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      delivery_status: 'skipped',
+      message: 'FBR_SALES_WEBHOOK_URL_NOT_CONFIGURED',
+    }));
   });
 });

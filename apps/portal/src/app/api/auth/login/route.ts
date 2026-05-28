@@ -20,6 +20,55 @@ function getClientIp(request: NextRequest): string {
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveEmpresaId(supabase: ReturnType<typeof createSupabaseServerClient>, userId: string): Promise<string> {
+  const { data: portalUser } = await supabase
+    .from('portal_users')
+    .select('empresa_id')
+    .eq('id', userId)
+    .single();
+
+  if (portalUser?.empresa_id && UUID_RE.test(portalUser.empresa_id)) {
+    return portalUser.empresa_id;
+  }
+
+  const { data: existingEmpresa } = await supabase
+    .from('empresas')
+    .select('id')
+    .limit(1)
+    .single();
+
+  if (existingEmpresa?.id) {
+    await supabase.from('portal_users').upsert({
+      id: userId,
+      empresa_id: existingEmpresa.id,
+      nome: 'Operador',
+      ativo: true,
+    }, { onConflict: 'id' });
+    return existingEmpresa.id;
+  }
+
+  const { data: newEmpresa, error: empError } = await supabase
+    .from('empresas')
+    .insert({ nome: 'Empresa Padrão', slug: 'default' })
+    .select('id')
+    .single();
+
+  if (empError || !newEmpresa) {
+    throw new Error(`Falha ao criar empresa padrao: ${empError?.message}`);
+  }
+
+  await supabase.from('portal_users').upsert({
+    id: userId,
+    empresa_id: newEmpresa.id,
+    nome: 'Operador',
+    ativo: true,
+  }, { onConflict: 'id' });
+
+  return newEmpresa.id;
+}
+
 export async function POST(request: NextRequest) {
   const rateLimit = await consumePersistentRateLimit(`auth:login:${getClientIp(request)}`, {
     windowMs: 60_000,
@@ -64,10 +113,17 @@ export async function POST(request: NextRequest) {
       typeof data.user.user_metadata.role === 'string'
         ? data.user.user_metadata.role
         : 'operator';
-    const empresaId =
-      typeof data.user.user_metadata.empresaId === 'string'
-        ? data.user.user_metadata.empresaId
-        : 'default';
+
+    let empresaId: string;
+    try {
+      empresaId = await resolveEmpresaId(supabase, data.user.id);
+    } catch (resolveError) {
+      if (shouldLogAuthDebug()) {
+        console.warn('[auth/login] resolveEmpresaId failed, using fallback', resolveError);
+      }
+      const rawEmpresaId = data.user.user_metadata.empresaId;
+      empresaId = typeof rawEmpresaId === 'string' && UUID_RE.test(rawEmpresaId) ? rawEmpresaId : data.user.id;
+    }
 
     const sessionUser: SessionData = {
       userId: data.user.id,

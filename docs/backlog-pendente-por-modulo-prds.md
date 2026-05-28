@@ -18,7 +18,7 @@ Nao marcar um item como concluido sem:
 | FBR-MKT | Concluido no estado atual da automacao | Revalidar apenas se houver regressao ou mudanca de contrato |
 | FBR-Leads | Pronto para signoff final | Sem gap de codigo conhecido; seguir para QA/produto |
 | FBR-Click | Parcial com cross-module gates verdes | Manter regressao; mover para gaps nao-Click salvo nova divergencia |
-| FBR-Sales | Parcial | Review de anomalias coberto; fechar lifecycle, signoff amplo e Design -> Sales |
+| FBR-Sales | Parcial | Agentes/logs/SSE cobertos; fechar signoff amplo |
 | FBR-Redacao | Pendente/parcial | Pipeline editorial final e WordPress worker/UI |
 | FBR-Design | Pendente/parcial | Brand kits reais, jobs, render, aprovacoes e integracoes |
 | FBR-Social | Parcial com testes de contrato verdes | Pipeline persistido de producao/render, ZIP, quality checks e Design -> Social |
@@ -215,11 +215,11 @@ Parcial com cross-module gates verdes. Integracoes `MKT -> Click`, `Leads -> Cli
 
 ### Status
 
-Parcial. O webhook `deal.closed`, o estado inicial `prospect`, o repasse `Sales -> Finance`, media kits e dedupe/evento/review route de anomalias possuem evidencia, mas ainda faltam persistencia/signoff amplo de lifecycle, signoff final de anomalias e Design -> Sales.
+Parcial. O webhook `deal.closed`, o estado inicial `prospect`, o repasse `Sales -> Finance`, media kits, dedupe/evento/review route de anomalias, lifecycle route, Design -> Sales, hardening RLS de migrations, proxy guards e limpeza de pre-read fixture-backed em `deal.closed` possuem evidencia, mas ainda falta signoff amplo.
 
 ### Falta fazer
 
-- Fechar lifecycle de parceiros comerciais.
+- Fechar signoff amplo do lifecycle de parceiros comerciais.
 - Completar regras de aprovacao e revisao de cadastros quando exigido.
 - Completar gestao de espacos/produtos comerciais.
 - Completar media kits restantes: conteudo PRD de inventario/rate cards ja foi adicionado; ainda falta signoff amplo e eventuais secoes comerciais finais.
@@ -229,14 +229,17 @@ Parcial. O webhook `deal.closed`, o estado inicial `prospect`, o repasse `Sales 
 - Ampliar cobertura de anomalias comerciais: dedupe/evento e review-route ja cobertos; ainda falta signoff amplo.
 - Completar superficies de agentes do modulo.
 - Completar observabilidade de eventos comerciais.
-- Fechar integracao `Design -> Sales` para aprovacao/uso de criativos e media kits.
+- Manter regressao da integracao `Design -> Sales` para aprovacao/uso de criativos e media kits; emissor e receiver configurado ja estao cobertos.
+- Manter regressao do hardening RLS Sales: policies `allow_all` foram substituidas por isolamento `company_id = sales_current_company_id()` na migration de fechamento, com guard de teste.
+- Manter regressao da barreira fixture/persistido: a leitura duplicada em `testPartners` do `deal.closed` fica dentro de `useFixtureStore()`, com guard em `store-runtime.test.ts`.
+- Manter regressao da superficie operacional de agentes Sales: `GET /api/proxy/sales/agents`, `GET /api/proxy/sales/agents/stream` e `GET /api/proxy/sales/agents/{agentId}/logs` agora cobrem os 9 agentes PRD com status, metricas, logs filtrados, SSE terminal, paginacao e 404 com agentes disponiveis.
 - Revalidar gates globais depois do fechamento.
 
 ### Integracoes pendentes ou a revalidar
 
 - `Click -> Sales`: webhook ja implementado, precisa entrar no fluxo final do modulo.
 - `Sales -> Finance`: recorte validado, mas precisa compor fechamento total.
-- `Design -> Sales`: pendente.
+- `Design -> Sales`: emissor Design e receiver Sales cobertos; manter regressao e avaliar uso de media kits no signoff amplo.
 
 ### Evidencia complementar em 2026-05-22
 
@@ -513,6 +516,15 @@ Dependencia transversal obrigatoria fora da fila principal. O Oraculo esta funci
 - 2026-05-27: Sales passou a expor a rota canonica do PRD `POST /api/proxy/sales/receitas/reconciliar`, mantendo a compatibilidade do query-action legado. Evidencia: Sales route PASS com 2 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 36 testes; focused eslint, portal typecheck, root lint/typecheck/test/build PASS com portal 82 arquivos/333 testes verdes e 1 arquivo Supabase skipado.
 - 2026-05-27: Sales reconciliation agora deduplica anomalias pendentes recorrentes por empresa/receita/parceiro/tipo/status, atualiza contador/metadados de ocorrencia e registra um unico evento operacional `anomalia_detectada` no historico do parceiro. Evidencia: Sales anomaly PASS com 1 teste; recut obrigatoria MKT bridge/chat + Sales PASS com 42 testes; focused eslint, portal typecheck, root lint/typecheck/test/build PASS com portal 83 arquivos/334 testes verdes e 1 arquivo Supabase skipado.
 - 2026-05-27: Sales anomalias agora tem contrato de rota cobrindo `GET /api/proxy/sales/anomalias` com filtros por empresa/status/tipo e `PATCH /api/proxy/sales/anomalias/{id}` com aprovacao unica, evento humano em `sales_partner_events` e 409 para revisao duplicada. Evidencia: Sales anomalias route PASS com 2 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 44 testes; focused eslint PASS; portal typecheck PASS; `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` PASS, com portal 84 arquivos/336 testes verdes e 1 arquivo skipado.
+- 2026-05-27: Sales lifecycle agora tem cobertura de rota para as transicoes PRD `prospect -> negociacao -> contract -> onboarding -> active -> paused -> active -> encerrado`, com bloqueios de proposta/contrato/checklist/motivo/aprovacao humana e auditoria `sales_partner_events`. Evidencia: lifecycle route PASS com 1 teste; recut obrigatoria MKT bridge/chat + Sales PASS com 45 testes; focused eslint PASS; portal typecheck PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal 85 arquivos/337 testes verdes e 1 arquivo skipado.
+- 2026-05-27: Design -> Sales agora expõe handoff observavel em `aprovar-para-campanha`: retorno `sales_notification`, audit `criativo_consultado_por_sales`, log `design_webhook_log.target_system='fbr-sales'`, HMAC e status `skipped` quando `FBR_SALES_WEBHOOK_URL` nao esta configurada. Evidencia: Design routes PASS com 4 testes; recut obrigatoria MKT bridge/chat + Design + Sales PASS com 49 testes; focused eslint PASS; portal typecheck PASS; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS.
+- 2026-05-27: Sales agora recebe a entrega configurada de Design em `POST /api/proxy/sales/webhooks/fbr-design/criativo-aprovado`, valida HMAC, rejeita origem diferente de `fbr-design`, persiste `sales_design_creative_approvals` e deduplica retries por empresa/criativo. Evidencia: receiver Sales PASS com 2 testes; recut obrigatoria MKT bridge/chat + Design + Sales PASS com 51 testes; focused eslint e portal typecheck PASS; root `lint`, `typecheck`, `test` e `build` PASS com portal 86 arquivos/339 testes verdes e 1 arquivo skipado.
+- 2026-05-27: Sales RLS deixou de depender de policies `allow_all` nas migrations de fechamento; `sales_current_company_id()` isola tabelas core, eventos, espacos, rate cards, receitas, anomalias, media kits, tentativas Sales -> Finance e recebimentos Design -> Sales por empresa autenticada. Evidencia: Sales runtime guard PASS com 4 testes; recut obrigatoria MKT bridge/chat + Design + Sales PASS com 52 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal 86 arquivos/340 testes verdes e 1 arquivo skipado.
+- 2026-05-27: Sales agora tem guarda transversal de proxy para rotas de producao: rotas protegidas precisam de `contextOrResponse`, webhooks payload-scoped continuam assinados/source-constrained, e as rotas nao podem usar Supabase direto, `store-db` direto, fixtures/reset helpers ou aleatoriedade. Evidencia: Sales proxy guard PASS com 3 testes; recut obrigatoria MKT bridge/chat + Design + Sales PASS com 55 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal 87 arquivos/343 testes verdes e 1 arquivo skipado. Proximo blocker objetivo: substituir caminhos fixture-backed restantes por runtime persistido e produzir signoff amplo de Sales.
+- 2026-05-27: Sales removeu um pre-read residual em `testPartners` antes do gate `useFixtureStore()` no intake `deal.closed`; a deduplicacao fixture-backed fica confinada ao branch de teste e o caminho produtivo segue em `sales_partners`, com guard em `store-runtime.test.ts`. Evidencia: Sales runtime guard PASS com 5 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 48 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal 87 arquivos/344 testes verdes e 1 arquivo skipado. Proximo blocker objetivo: signoff amplo de Sales contra PRD/SPEC.
+- 2026-05-27: Durante o signoff amplo, foi fechado o drift objetivo de agentes Sales: `GET /api/proxy/sales/agents` e `GET /api/proxy/sales/agents/stream` agora expõem os 9 agentes do PRD com status, metricas, logs, SSE `agents_snapshot`, reconnect metadata e terminal `done`, derivados de parceiros/eventos/receitas/anomalias/media kits/tentativas Finance/aprovacoes Design em vez de cards estaticos de UI. Evidencia: Sales agents + proxy guard PASS com 5 testes; recut obrigatoria MKT bridge/chat + Sales PASS com 50 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS, com portal 88 arquivos/346 testes verdes e 1 arquivo skipado. Proximo blocker objetivo: concluir o signoff produto/QA de Sales sem novo gap de codigo conhecido neste recorte.
+
+- 2026-05-27: Social render deixou de ser apenas fallback PNG local no caminho persistido: `ensureRenderedSocialArtifacts` agora tenta `HTMLCSSTOIMAGE_API_URL`/`HTMLCSSTOIMAGE_API_KEY` antes do fallback deterministico, gera HTML inline escapado a partir de job/template/brand kit, persiste `render_engine` e motivo de fallback em `social_agent_logs`, e registra o engine nas notas de quality check. Evidencia: recut obrigatoria MKT bridge/chat + Social render/ZIP/rotas PASS com 56 testes; focused eslint PASS; portal typecheck PASS. Proximo blocker objetivo: configurar credenciais reais do provider no ambiente conformant e seguir para signoff amplo de Social.
 
 ## 10. FBR-VideoFlow
 

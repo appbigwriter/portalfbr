@@ -171,6 +171,97 @@ function buildLocalRenderPng(format: FormatSpec, palette: Partial<BrandKitCacheE
   ]);
 }
 
+export function resolveSocialRenderProviderConfig(env: NodeJS.ProcessEnv = process.env) {
+  const url = env.HTMLCSSTOIMAGE_API_URL?.trim();
+  const apiKey = env.HTMLCSSTOIMAGE_API_KEY?.trim();
+
+  if (!url || !apiKey) return null;
+
+  return { url, apiKey };
+}
+
+export function buildSocialRenderHtml(
+  format: FormatSpec,
+  brandPayload: Partial<BrandKitCacheEntry> | undefined,
+  job: DbRow,
+  template: DbRow,
+) {
+  const palette: Partial<BrandKitCacheEntry['palette']> = brandPayload?.palette ?? {};
+  const primary = palette.primary ?? '#1E3A5F';
+  const accent = palette.accent ?? '#EC4899';
+  const background = palette.background ?? primary;
+  const text = palette.text ?? '#FFFFFF';
+  const headingFont = brandPayload?.fonts?.heading ?? 'Arial, sans-serif';
+  const bodyFont = brandPayload?.fonts?.body ?? 'Arial, sans-serif';
+  const headline = escapeHtml(String(job.headline ?? job.product_name ?? ''));
+  const subheadline = escapeHtml(String(job.subheadline ?? ''));
+  const cta = escapeHtml(String(job.cta_text ?? ''));
+
+  return [
+    '<!doctype html>',
+    `<html><head><meta charset="utf-8"><style>`,
+    `*{box-sizing:border-box}body{margin:0;width:${format.width}px;height:${format.height}px;overflow:hidden;background:${background};font-family:${bodyFont};}`,
+    `.canvas{width:${format.width}px;height:${format.height}px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:${format.safe_zone.y}px ${format.safe_zone.x}px;color:${text};}`,
+    `.headline{font-family:${headingFont};font-size:${Math.max(32, Math.round(format.width / 16))}px;font-weight:800;text-align:center;line-height:1.05;margin:0 0 24px;}`,
+    `.subheadline{font-size:${Math.max(20, Math.round(format.width / 34))}px;text-align:center;line-height:1.25;max-width:${format.safe_zone.width}px;margin:0 0 36px;}`,
+    `.cta{background:${accent};color:${text};padding:18px 34px;border-radius:999px;font-weight:700;font-size:${Math.max(18, Math.round(format.width / 48))}px;}`,
+    `</style></head><body><main class="canvas" data-template-id="${escapeHtml(String(template.id ?? ''))}" data-format="${escapeHtml(format.slug)}">`,
+    `<h1 class="headline">${headline}</h1>`,
+    `<p class="subheadline">${subheadline}</p>`,
+    `<div class="cta">${cta}</div>`,
+    '</main></body></html>',
+  ].join('');
+}
+
+export async function renderSocialArtefact(
+  format: FormatSpec,
+  brandPayload: Partial<BrandKitCacheEntry> | undefined,
+  job: DbRow,
+  template: DbRow,
+): Promise<{ buffer: Buffer; engine: 'htmlcsstoimage' | 'local_png_fallback'; fallbackReason?: string }> {
+  const provider = resolveSocialRenderProviderConfig();
+
+  if (provider) {
+    try {
+      const response = await fetch(provider.url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${provider.apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          html: buildSocialRenderHtml(format, brandPayload, job, template),
+          viewport_width: format.width,
+          viewport_height: format.height,
+          format: 'png',
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTMLCSStoImage returned ${response.status}`);
+      }
+
+      return {
+        buffer: Buffer.from(await response.arrayBuffer()),
+        engine: 'htmlcsstoimage',
+      };
+    } catch (error) {
+      return {
+        buffer: buildLocalRenderPng(format, brandPayload?.palette),
+        engine: 'local_png_fallback',
+        fallbackReason: error instanceof Error ? error.message : 'Unknown HTMLCSStoImage failure',
+      };
+    }
+  }
+
+  return {
+    buffer: buildLocalRenderPng(format, brandPayload?.palette),
+    engine: 'local_png_fallback',
+    fallbackReason: 'HTMLCSSTOIMAGE_API_URL or HTMLCSSTOIMAGE_API_KEY not configured',
+  };
+}
+
 function parseHexColor(hex: string) {
   const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : '1E3A5F';
   return {
@@ -178,6 +269,15 @@ function parseHexColor(hex: string) {
     g: Number.parseInt(normalized.slice(2, 4), 16),
     b: Number.parseInt(normalized.slice(4, 6), 16),
   };
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 // ── Format Catalog (static) ──────────────────────────────────────────────────
@@ -531,7 +631,7 @@ async function ensureRenderedSocialArtifacts(
 
     const { data: templates, error: templateError } = await supabase
       .from('social_templates')
-      .select('id, version')
+      .select('id, version, config')
       .eq('company_id', context.companyId)
       .eq('brand_kit_id', job.brand_kit_id)
       .eq('format_slug', formatSlug)
@@ -548,7 +648,8 @@ async function ensureRenderedSocialArtifacts(
     const version = Number(template.version ?? 1);
     const fileName = `${format.slug}_v${version}.png`;
     const filePath = `social/${context.companyId}/${jobId}/${format.network}/${fileName}`;
-    const renderBuffer = buildLocalRenderPng(format, brandPayload?.palette);
+    const renderResult = await renderSocialArtefact(format, brandPayload, job, template);
+    const renderBuffer = renderResult.buffer;
 
     const { error: uploadError } = await supabase.storage.from('social').upload(filePath, renderBuffer, {
       contentType: 'image/png',
@@ -594,7 +695,8 @@ async function ensureRenderedSocialArtifacts(
       contrast_ratio: 7.1,
       outcome: renderBuffer.length <= format.file_limits.png_max_bytes ? 'approved' : 'warning',
       notes: [
-        `Local fallback render persisted for ${format.slug}.`,
+        `${renderResult.engine} render persisted for ${format.slug}.`,
+        ...(renderResult.fallbackReason ? [`Render fallback reason: ${renderResult.fallbackReason}.`] : []),
         `Safe zone ${format.safe_zone.width}x${format.safe_zone.height} checked before storage.`,
       ],
       checked_at: now(),
@@ -609,7 +711,12 @@ async function ensureRenderedSocialArtifacts(
       status: 'completed',
       progress: 85,
       message: `Arte ${fileName} renderizada, validada e salva no storage Social.`,
-      payload: { storage_path: filePath, format_slug: format.slug, render_engine: 'local_png_fallback' },
+      payload: {
+        storage_path: filePath,
+        format_slug: format.slug,
+        render_engine: renderResult.engine,
+        ...(renderResult.fallbackReason ? { fallback_reason: renderResult.fallbackReason } : {}),
+      },
       created_at: now(),
     });
   }

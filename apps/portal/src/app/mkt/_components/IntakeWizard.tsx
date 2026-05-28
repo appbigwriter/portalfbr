@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-const ALLOWED_EXTENSIONS = ['.pdf', '.docx'];
+const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.md', '.json'];
 const MAX_SIZE_MB = 20;
 
 type IntakeMode = 'wizard' | 'upload';
@@ -54,9 +54,8 @@ export function IntakeWizard() {
     }
   }, [validateFile]);
 
-  const canSubmit = mode === 'wizard'
-    ? wizard.nome.length >= 3 && wizard.nicho.length > 0
-    : file !== null;
+  const canSubmit = wizard.nome.length >= 3 && wizard.nicho.length > 0
+    && (mode === 'wizard' || file !== null);
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -89,8 +88,12 @@ export function IntakeWizard() {
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message ?? 'Erro ao criar estrategia');
+        let msg = 'Erro ao criar estrategia';
+        try {
+          const data = await res.json();
+          msg = data.message ?? data.code ?? JSON.stringify(data);
+        } catch { /* ignore */ }
+        throw new Error(`[${res.status}] ${msg}`);
       }
 
       const data = await res.json();
@@ -204,13 +207,13 @@ export function IntakeWizard() {
                 </div>
               ) : (
                 <>
-                  <p>Arraste um PDF ou DOCX aqui</p>
+                  <p>Arraste um PDF, DOCX, MD ou JSON aqui</p>
                   <small>Max. {MAX_SIZE_MB}MB</small>
                   <label className="mkt-upload-btn">
                     Selecionar Arquivo
                     <input
                       type="file"
-                      accept=".pdf,.docx"
+                      accept=".pdf,.docx,.md,.json"
                       onChange={handleFileInput}
                       hidden
                     />

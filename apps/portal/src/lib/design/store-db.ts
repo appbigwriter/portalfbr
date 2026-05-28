@@ -53,6 +53,135 @@ function now() {
   return new Date().toISOString();
 }
 
+function throwDesignPersistenceError(error: { message: string } | null | undefined) {
+  if (error) throw new DesignValidationError(error.message, 422);
+}
+
+function resolveDesignSalesWebhookSecret() {
+  return process.env.DESIGN_SALES_WEBHOOK_SECRET || process.env.FBR_SALES_WEBHOOK_SECRET || resolveDesignSocialWebhookSecret();
+}
+
+async function recordSalesCreativeApprovalHandoff(
+  context: DesignRequestContext,
+  approval: Omit<DesignSalesApproval, 'sales_notification'>,
+  job: DesignJob,
+): Promise<DesignSalesApproval['sales_notification']> {
+  const supabase = createSupabaseServerClient();
+  const body = {
+    event: 'criativo_aprovado' as const,
+    data: {
+      arte_id: approval.arte_id,
+      empresa_id: context.companyId,
+      job_id: job.id,
+      brand_kit_id: job.brand_kit_id,
+      formato: approval.formato,
+      status: approval.status,
+      approved_at: approval.approved_at,
+    },
+  };
+  const signature = createHmac('sha256', resolveDesignSalesWebhookSecret()).update(JSON.stringify(body)).digest('hex');
+
+  const { error: auditError } = await supabase.from('design_audit_log').insert({
+    company_id: context.companyId,
+    entity_type: 'job',
+    entity_id: job.id ?? job.brand_kit_id,
+    actor_type: 'system',
+    actor_id: context.moduleSource || 'fbr-sales',
+    action: 'criativo_consultado_por_sales',
+    after_value: body,
+    created_at: now(),
+  });
+  throwDesignPersistenceError(auditError);
+
+  const webhookUrl = process.env.FBR_SALES_WEBHOOK_URL;
+  if (!webhookUrl) {
+    const { error: webhookError } = await supabase.from('design_webhook_log').insert({
+      company_id: context.companyId,
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      payload: body,
+      signature,
+      response_body: 'FBR_SALES_WEBHOOK_URL_NOT_CONFIGURED',
+      attempts: 1,
+      created_at: now(),
+    });
+    throwDesignPersistenceError(webhookError);
+    return {
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      delivery_status: 'skipped',
+      attempts: 1,
+      message: 'FBR_SALES_WEBHOOK_URL_NOT_CONFIGURED',
+    };
+  }
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-webhook-signature': signature,
+        'x-module-source': 'fbr-design',
+      },
+      body: JSON.stringify(body),
+    });
+    const responseBody = await response.text();
+
+    const { error: webhookError } = await supabase.from('design_webhook_log').insert({
+      company_id: context.companyId,
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      payload: body,
+      signature,
+      response_status: response.status,
+      response_body: responseBody,
+      attempts: 1,
+      created_at: now(),
+      delivered_at: response.ok ? now() : null,
+    });
+    throwDesignPersistenceError(webhookError);
+
+    if (response.ok) {
+      return {
+        event: 'criativo_aprovado',
+        target_system: 'fbr-sales',
+        delivery_status: 'sent',
+        attempts: 1,
+      };
+    }
+
+    return {
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      delivery_status: 'failed',
+      attempts: 1,
+      retry_after_seconds: 300,
+      message: `FBR-Sales webhook returned ${response.status}`,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'FBR-Sales webhook failed.';
+    const { error: webhookError } = await supabase.from('design_webhook_log').insert({
+      company_id: context.companyId,
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      payload: body,
+      signature,
+      response_body: message,
+      attempts: 1,
+      created_at: now(),
+    });
+    throwDesignPersistenceError(webhookError);
+    return {
+      event: 'criativo_aprovado',
+      target_system: 'fbr-sales',
+      delivery_status: 'failed',
+      attempts: 1,
+      retry_after_seconds: 300,
+      message,
+    };
+  }
+}
+
 const formatCatalog: DesignFormat[] = [
   { slug: 'ig-feed-square', name: 'Instagram Feed Quadrado', category: 'social_media', width: 1080, height: 1080, aspect_ratio: '1:1', safe_zone_width: 1000, safe_zone_height: 1000, usage: 'Post de feed' },
   { slug: 'ig-feed-portrait', name: 'Instagram Feed Retrato', category: 'social_media', width: 1080, height: 1350, aspect_ratio: '4:5', safe_zone_width: 1000, safe_zone_height: 1250, usage: 'Post retrato' },
@@ -666,7 +795,7 @@ export async function approveCreativeForCampaign(context: DesignRequestContext, 
     throw new DesignValidationError('Creative requires approval before campaign handoff.', 400);
   }
 
-  return {
+  const approval: Omit<DesignSalesApproval, 'sales_notification'> = {
     arte_id: arteId,
     status: variant.status === 'published' ? 'publicado' : 'aprovado',
     approved_at: job.approved_at ?? now(),
@@ -678,6 +807,10 @@ export async function approveCreativeForCampaign(context: DesignRequestContext, 
     },
     dimensoes: { width: variant.width, height: variant.height },
     formato: variant.format_slug,
+  };
+  return {
+    ...approval,
+    sales_notification: await recordSalesCreativeApprovalHandoff(context, approval, job),
   };
 }
 

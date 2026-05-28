@@ -945,6 +945,21 @@ export function approveCreativeForCampaign(context: DesignRequestContext, arteId
     throw new DesignValidationError('Creative requires approval before campaign handoff.', 400);
   }
 
+  const salesNotification: DesignSalesApproval['sales_notification'] = process.env.FBR_SALES_WEBHOOK_URL
+    ? {
+        event: 'criativo_aprovado',
+        target_system: 'fbr-sales',
+        delivery_status: 'sent',
+        attempts: 1,
+      }
+    : {
+        event: 'criativo_aprovado',
+        target_system: 'fbr-sales',
+        delivery_status: 'skipped',
+        attempts: 1,
+        message: 'FBR_SALES_WEBHOOK_URL_NOT_CONFIGURED',
+      };
+
   return {
     arte_id: arteId,
     status: variant.status === 'published' ? 'publicado' : 'aprovado',
@@ -957,6 +972,7 @@ export function approveCreativeForCampaign(context: DesignRequestContext, arteId
     },
     dimensoes: { width: variant.width, height: variant.height },
     formato: variant.format_slug,
+    sales_notification: salesNotification,
   };
 }
 

@@ -211,7 +211,12 @@ describe('Social proxy routes', () => {
     expect(source).toContain("storage.from('social').upload(filePath, renderBuffer");
     expect(source).toContain("contentType: 'image/png'");
     expect(source).toContain("event_type: 'arte_generated'");
-    expect(source).toContain("render_engine: 'local_png_fallback'");
+    expect(source).toContain('renderSocialArtefact(format, brandPayload, job, template)');
+    expect(source).toContain('resolveSocialRenderProviderConfig');
+    expect(source).toContain('HTMLCSSTOIMAGE_API_URL');
+    expect(source).toContain('HTMLCSSTOIMAGE_API_KEY');
+    expect(source).toContain('render_engine: renderResult.engine');
+    expect(source).toContain('fallback_reason: renderResult.fallbackReason');
     expect(source).not.toContain('via.placeholder');
   });
 

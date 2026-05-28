@@ -31,13 +31,19 @@ export async function POST(request: Request) {
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
-      body.nome = formData.get('nome');
-      body.nicho = formData.get('nicho');
+      const rawNome = formData.get('nome');
+      const rawNicho = formData.get('nicho');
+      body.nome = typeof rawNome === 'string' ? rawNome.trim() : '';
+      body.nicho = typeof rawNicho === 'string' ? rawNicho.trim() : undefined;
       
       const file = formData.get('file') as File | null;
-      if (file) {
+      if (file && file.size > 0) {
         fileToUpload = file;
         ext = file.name.split('.').pop() || '';
+      }
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.log('[mkt/estrategias] multipart upload:', { nome: body.nome, nicho: body.nicho, fileName: fileToUpload?.name, ext, fileSize: fileToUpload?.size });
       }
     } else {
       body = await request.json();
@@ -78,6 +84,7 @@ export async function POST(request: Request) {
     for (const [k, v] of Object.entries(headers)) resp.headers.set(k, v);
     return withSecurityHeaders(resp);
   } catch (error) {
+    console.error('[mkt/estrategias] POST error:', error instanceof Error ? { message: error.message, stack: error.stack?.split('\n').slice(0, 3) } : error);
     return jsonError(error);
   }
 }

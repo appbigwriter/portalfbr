@@ -1082,6 +1082,15 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 82 arquivos passados, 1 skipado, 332 testes passados e 9 skipados.
 - Parcial/blocker atualizado: permanece aberto apenas o signoff de provider de render dedicado alem do fallback PNG local.
 
+## Evidencia de execucao - 2026-05-27 - Social render provider configuravel
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped`; chat contextual MKT passou com diagnostico, estrategia, copy/captacao, calendario, roadmap, sidebar e SSE terminal.
+- Social render provider: `ensureRenderedSocialArtifacts` agora tenta renderizar via `HTMLCSSTOIMAGE_API_URL`/`HTMLCSSTOIMAGE_API_KEY` antes do fallback PNG local, enviando HTML inline com dimensoes do formato, texto do job e tokens do brand kit.
+- Observabilidade: o caminho persistido grava `render_engine` e `fallback_reason` em `social_agent_logs`, e as notas de `social_quality_checks` registram qual engine produziu o artefato.
+- Regressao: `render-provider.test.ts` cobre provider configurado, payload HTML escapado, fallback sem env e fallback por erro do provider; `social-routes.test.ts` bloqueia retorno ao caminho local-only.
+- Evidencia focada: recorte obrigatorio MKT bridge/chat + Social render/ZIP/rotas PASS com 56 testes; focused eslint PASS; portal typecheck PASS.
+- Parcial/blocker atualizado: o codigo de provider dedicado existe e esta coberto; operacao conformant ainda depende de configurar credenciais reais do HTMLCSStoImage no ambiente.
+
 ## Evidencia de execucao - 2026-05-27 - Sales rota canonica de conciliacao
 
 - Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped`; chat contextual MKT passou com diagnostico, estrategia, copy/captacao, calendario, roadmap, sidebar e SSE terminal.
@@ -1109,6 +1118,74 @@ Para encerrar o projeto hoje, a execução deve seguir este padrão para cada m�
 - Evidencia focada: Sales anomaly route PASS com 2 testes; recorte obrigatorio MKT bridge/chat + Sales PASS com 44 testes; focused eslint PASS; portal typecheck PASS.
 - Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck` e `npm.cmd test` PASS; portal reportou 84 arquivos passados, 1 skipado, 336 testes passados e 9 skipados.
 - Parcial/blocker atualizado: review-route de anomalias foi coberto; Sales ainda precisa lifecycle, Design -> Sales, signoff amplo e substituicao restante de caminhos array-backed por runtime persistido.
+
+## Evidencia de execucao - 2026-05-27 - Sales lifecycle de parceiros
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou no contrato rota/store/audit real sem `skipped`; chat contextual e runtime MKT passaram no recorte focado.
+- Sales lifecycle: `transitionPartnerStage` agora centraliza as validacoes PRD de transicao e possui caminho deterministico para teste de rota, preservando o caminho produtivo persistido em `sales_partners` + `sales_partner_events`.
+- Regressao: `apps/portal/src/app/api/proxy/sales/parceiros/stage-lifecycle.route.test.ts` cobre `prospect -> negociacao -> contract -> onboarding -> active -> paused -> active -> encerrado`, bloqueando proposta ausente, proposta nao aceita, checklist ausente, motivo ausente e encerramento sem aprovacao humana.
+- Evidencia focada: lifecycle route PASS com 1 teste; recorte obrigatorio MKT bridge/chat + Sales PASS com 45 testes; focused eslint PASS; portal typecheck PASS.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 85 arquivos passados, 1 skipado, 337 testes passados e 9 skipados.
+- Parcial/blocker atualizado: lifecycle route esta coberto; Sales ainda precisa Design -> Sales, revisao proxy/RLS e substituicao restante de caminhos array-backed por runtime persistido antes de signoff amplo.
+
+## Evidencia de execucao - 2026-05-27 - Design -> Sales approval handoff
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou no contrato rota/store/audit real sem `skipped`; chat contextual e runtime MKT passaram no recorte focado.
+- Design -> Sales: `POST /api/proxy/design/criativos/{id}/aprovar-para-campanha` agora retorna `sales_notification` para `criativo_aprovado`, expondo `skipped` quando `FBR_SALES_WEBHOOK_URL` nao esta configurada e `sent`/`failed` quando ha tentativa configurada.
+- Persistencia/observabilidade: o caminho persistido grava `design_audit_log.action='criativo_consultado_por_sales'` e `design_webhook_log.target_system='fbr-sales'`, com assinatura HMAC e metadado de retry em falha.
+- Evidencia focada: Design routes PASS com 4 testes; recorte obrigatorio MKT bridge/chat + Design + Sales PASS com 49 testes; focused eslint PASS; portal typecheck PASS.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 85 arquivos passados, 1 skipado, 337 testes passados e 9 skipados.
+- Parcial/blocker atualizado: Design -> Sales avancou para handoff observavel; receiver/signoff Sales foi fechado no bloco seguinte; ainda faltam revisao proxy/RLS e substituicao restante de caminhos array-backed.
+
+## Evidencia de execucao - 2026-05-27 - Sales receiver Design creative approval
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped`; chat contextual passou com diagnostico, estrategia, copy/captacao, calendario, roadmap, sidebar e SSE terminal.
+- Sales receiver: adicionado `POST /api/proxy/sales/webhooks/fbr-design/criativo-aprovado` para receber a entrega configurada de Design `criativo_aprovado`.
+- Persistencia/observabilidade: criada `sales_design_creative_approvals` com `UNIQUE(company_id, arte_id)`, `delivery_status='received'`, payload original e dedupe de retries; o receiver valida HMAC, rejeita `X-Module-Source` diferente de `fbr-design` e nao depende de headers de usuario/empresa que webhooks de Design nao enviam.
+- Evidencia focada: receiver Sales PASS com 2 testes; recorte obrigatorio MKT bridge/chat + Design + Sales PASS com 51 testes; focused eslint PASS; portal typecheck PASS.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 86 arquivos passados, 1 skipado, 339 testes passados e 9 skipados.
+- Parcial/blocker atualizado: Design -> Sales configurado agora tem emissor e receiver testados; Sales ainda precisa revisao proxy/RLS, substituicao restante de caminhos array-backed e signoff amplo.
+
+## Evidencia de execucao - 2026-05-27 - Sales RLS company isolation guard
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou no contrato rota/store/audit real sem `skipped`; chat contextual passou com diagnostico, estrategia, copy/captacao, calendario, roadmap e SSE terminal.
+- Sales RLS: a migration de fechamento agora cria `sales_current_company_id()` e substitui policies `allow_all` por policies `*_company_isolation` em `sales_partners`, `sales_partner_events`, `sales_espacos`, `sales_rate_cards`, `sales_receitas`, `sales_anomalies`, `sales_media_kits`, `sales_finance_delivery_attempts` e `sales_design_creative_approvals`.
+- Regressao: `apps/portal/src/lib/sales/store-runtime.test.ts` falha se a migration deixar de dropar `*_allow_all`, se remover `sales_current_company_id()` ou se perder a regra `company_id = public.sales_current_company_id()`.
+- Evidencia focada: Sales runtime guard + Design/Sales receiver PASS com 10 testes; recorte obrigatorio MKT bridge/chat + Design + Sales PASS com 52 testes; focused eslint PASS; portal typecheck PASS.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 86 arquivos passados, 1 skipado, 340 testes passados e 9 skipados.
+- Parcial/blocker atualizado: RLS de migrations Sales avancou; ainda faltam proxy guards, substituicao restante de caminhos array-backed por runtime persistido e signoff amplo.
+
+## Evidencia de execucao - 2026-05-27 - Sales proxy route guards
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped`; chat contextual e runtime MKT passaram nos recortes focados.
+- Sales proxy guards: adicionado `sales-proxy-access-guards.test.ts` para varrer todas as rotas `api/proxy/sales/**/route.ts`, exigindo `contextOrResponse` nas rotas protegidas, bloqueando Supabase direto, `store-db` direto, fixtures/reset helpers e `Math.random`, e mantendo o webhook payload-scoped de Design assinado e restrito a `x-module-source`.
+- Evidencia focada: Sales proxy guard PASS com 3 testes.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat + Design + Sales PASS com 55 testes.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 87 arquivos passados, 1 skipado, 343 testes passados e 9 skipados.
+- Parcial/blocker atualizado: proxy/RLS audit guard foi coberto; Sales ainda precisa substituir os caminhos fixture-backed restantes por runtime persistido e passar por signoff amplo.
+
+## Evidencia de execucao - 2026-05-27 - Sales fixture pre-read cleanup
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped`; chat contextual MKT passou no recorte combinado.
+- Sales runtime: `ingestDealClosed` deixou de calcular deduplicacao em `testPartners` antes do `useFixtureStore()`; a leitura fixture-backed agora fica confinada ao branch de teste, e o caminho produtivo segue deduplicando em `sales_partners`.
+- Regressao: `store-runtime.test.ts` adiciona guarda para impedir que o duplicate check fixture-backed volte a ser precomputado antes do gate.
+- Evidencia focada: Sales runtime guard PASS com 5 testes.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat + Sales PASS com 48 testes.
+- Gates amplos: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 87 arquivos passados, 1 skipado, 344 testes passados e 9 skipados.
+- Parcial/blocker atualizado: o proximo foco objetivo em Sales passa a ser signoff amplo contra PRD/SPEC e revisao final de produto/QA.
+
+## Evidencia de execucao - 2026-05-27 - Sales agents runtime surface
+
+- Ordem obrigatoria MKT revalidada primeiro: bridge MKT -> Click configurada passou sem `skipped` com 2 testes.
+- Gap objetivo encontrado no signoff Sales: a historia 3.3.3 declarava agentes reais, mas Sales ainda nao tinha rota propria de agentes/logs/SSE e a tela usava cards estaticos.
+- Sales agents: adicionados `GET /api/proxy/sales/agents`, `GET /api/proxy/sales/agents/stream` e `GET /api/proxy/sales/agents/{agentId}/logs`, todos protegidos por `contextOrResponse`.
+- Runtime: os 9 agentes do PRD agora recebem status, metricas e logs a partir de parceiros, eventos, receitas, anomalias, media kits, tentativas Sales -> Finance e aprovacoes Design -> Sales. O stream emite `retry: 5000`, `agents_snapshot`, metadados de reconnect e evento terminal `done`.
+- Logs por agente: a rota `/{agentId}/logs` retorna metadados do agente, eventos filtrados com timestamp/tipo/mensagem/duracao/sucesso, paginacao e 404 com `available_agents` para agente inexistente.
+- Evidencia focada: `npm.cmd --workspace @fbr/portal test -- src/app/api/proxy/sales/agents/route.test.ts src/app/api/proxy/sales/sales-proxy-access-guards.test.ts --pool=threads --poolOptions.threads.singleThread=true` PASS, 6 testes.
+- Evidencia combinada: recorte obrigatorio MKT bridge/chat + Sales agents/guards/runtime PASS, 51 testes.
+- Portal typecheck: `npm.cmd --workspace @fbr/portal run typecheck` PASS.
+- Gates amplos finais: `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` PASS; portal reportou 89 arquivos passados, 1 skipado, 350 testes passados e 9 skipados.
+- Parcial/blocker atualizado: este recorte fecha o drift objetivo de agentes Sales; resta signoff produto/QA amplo de Sales e revisao dos modulos remanescentes.
 
 ## Resultado esperado
 
