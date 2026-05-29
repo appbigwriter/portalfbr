@@ -92,6 +92,8 @@ export async function POST(request: Request) {
           await processReportOutputs(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
         } else if (typedJob.categoria === 'mir_generation') {
           await processMirGeneration(typedJob, { companyId: typedJob.empresa_id, userId: 'worker', moduleSource: 'worker' });
+        } else {
+          throw new Error(`Unhandled MKT worker category: ${typedJob.categoria}`);
         }
 
         await supabase

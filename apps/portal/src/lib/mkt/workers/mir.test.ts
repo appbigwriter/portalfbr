@@ -279,7 +279,7 @@ describe('processMirGeneration', () => {
     expect(mockState.logs).toEqual([
       expect.objectContaining({
         empresa_id: empresaId,
-        slot: 'estrategista',
+        slot: 'mir',
         acao: 'mir_generated',
         entidade_tipo: 'estrategia',
         entidade_id: estrategiaId,

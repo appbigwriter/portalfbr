@@ -13,7 +13,7 @@ export async function POST(
   try {
     const { id } = await params;
     const diagnostico = await approveDiagnostico(id, context.userId, context);
-    await updateEstrategiaStatus(id, 'ativa', context);
+    await updateEstrategiaStatus(id, 'processando', context);
 
     await enqueueJob('geracao_estrategia', id, context.companyId, {
       diagnostico_id: diagnostico.id,

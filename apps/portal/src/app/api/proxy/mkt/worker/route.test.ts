@@ -700,6 +700,65 @@ describe('MKT worker export bridge contract', () => {
     );
   });
 
+  it('does not mark unknown persisted job categories as done', async () => {
+    mocks.jobs[0] = {
+      id: 'job-unknown-1',
+      empresa_id: empresaId,
+      estrategia_id: estrategiaId,
+      categoria: 'categoria_desconhecida',
+      status: 'pending',
+      tentativas: 0,
+      max_tentativas: 3,
+      next_attempt_at: '2026-05-14T09:59:55.000Z',
+      payload: {},
+    };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const worker = await import('./route');
+    const response = await worker.POST(
+      new Request('http://localhost/api/proxy/mkt/worker', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-secret' },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ processed: 0, ids: [] });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mocks.uploads).toEqual([]);
+    expect(mocks.inserts).toEqual([]);
+    expect(mocks.updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'processing', tentativas: 1 }),
+          filters: expect.arrayContaining([
+            { column: 'id', value: 'job-unknown-1' },
+            { column: 'status', value: 'pending' },
+          ]),
+        }),
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({
+            status: 'pending',
+            erro_mensagem: 'Unhandled MKT worker category: categoria_desconhecida',
+            next_attempt_at: '2026-05-14T10:00:05.000Z',
+          }),
+          filters: expect.arrayContaining([{ column: 'id', value: 'job-unknown-1' }]),
+        }),
+      ]),
+    );
+    expect(mocks.updates).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          table: 'mkt_processing_jobs',
+          values: expect.objectContaining({ status: 'done' }),
+        }),
+      ]),
+    );
+  });
+
   it('skips a pending row when the persistent processing claim was already taken', async () => {
     mocks.claimSucceeds = false;
     const fetchSpy = vi.spyOn(globalThis, 'fetch');

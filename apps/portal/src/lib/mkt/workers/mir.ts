@@ -232,7 +232,7 @@ Todas as ações devem ser ESPECÍFICAS e EXECUTÁVEIS — nada genérico. Scrip
 
   await saveAgentActionLog({
     empresa_id: context.companyId,
-    slot: 'estrategista',
+    slot: 'mir',
     acao: 'mir_generated',
     entidade_tipo: 'estrategia',
     entidade_id: job.estrategia_id,

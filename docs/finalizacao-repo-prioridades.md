@@ -127,6 +127,15 @@ Mesmo fora da fila principal de módulos, este item precisa ser concluído antes
 - Evidencia de teste: recut MKT `bridge/chat/queue/SSE/status/rate-limit/runtime` passou com 58 testes; `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 74 arquivos/303 testes verdes e 1 arquivo Supabase skipado por configuracao.
 - Proximo foco objetivo pelo backlog formal: manter MKT apenas em regressao e seguir a revisao/fechamento dos demais modulos parciais, com FBR-Leads e FBR-Click como primeiras revalidacoes de integracao.
 
+### Evidencia complementar registrada em 2026-05-28 - fechamento operacional MKT
+
+- Bridge `strategy.exported`: recorte `strategy-exported-click-bridge.contract.test.ts`, `export.test.ts` e `worker/route.test.ts` passou com 16 testes, mantendo entrega configurada MKT -> worker -> rota/store/audit Click sem `skipped`.
+- Chat contextual: recorte `chat.test.ts`, rota `/chat` e `ChatSidebar` passou com 32 testes, mantendo diagnostico, estrategia ativa, copy/captacao, calendario, roadmap, historico, sugestoes/flags e SSE terminal consistente.
+- Arquitetura operacional MKT: o worker agora falha/retry categorias persistidas desconhecidas em `mkt_processing_jobs` em vez de apenas registrar warning e marcar o job como `done`, preservando observabilidade de drift de fila/contrato.
+- MIR operacional: o teste do worker MIR foi alinhado ao slot persistido atual `mir`, mantendo a evidencia do action log coerente com a implementacao vigente.
+- Evidencia de teste: recut MKT `bridge/export/worker/chat/queue/SSE/status/rate-limit/runtime` passou com 78 testes; lint focado do worker passou; `npm.cmd --workspace @fbr/portal run typecheck` passou; gates amplos `npm.cmd run lint`, `npm.cmd test` e `npm.cmd run build` passaram, com portal reportando 89 arquivos/352 testes verdes e 1 arquivo Supabase skipado por configuracao.
+- Parcial: nao foi feita revisao repo-wide completa nesta rodada; proximo foco objetivo permanece revisar hardcodes/contratos nos demais modulos conforme PRDs, mantendo MKT em regressao.
+
 ### Evidência complementar registrada em 2026-05-14
 
 - Bridge `strategy.exported`: recorte `src/lib/mkt/export.test.ts` + `src/app/api/proxy/mkt/worker/route.test.ts` + `src/app/api/proxy/click/click-routes.test.ts` passou com 14 testes, revalidando delivery configurado para Click sem `skipped`.

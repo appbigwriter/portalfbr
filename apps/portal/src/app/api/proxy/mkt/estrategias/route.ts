@@ -80,20 +80,23 @@ export async function POST(request: Request) {
     });
 
     if (process.env.NODE_ENV !== 'production') {
-      const { processExtraction } = await import('@/lib/mkt/workers/extrator');
-      const { createSupabaseServerClient: getSb } = await import('@/lib/supabase-admin');
-      const sb = getSb();
-      const { data: job } = await sb.from('mkt_processing_jobs')
-        .update({ status: 'processing', started_at: new Date().toISOString() })
-        .eq('estrategia_id', estrategia.id)
-        .eq('categoria', 'extracao')
-        .eq('status', 'pending')
-        .select()
-        .single();
-      if (job) {
-        processExtraction(job as never, context).catch((e) =>
-          console.error('[mkt/estrategias] inline extraction failed:', e instanceof Error ? e.message : e)
-        );
+      try {
+        const { processExtraction } = await import('@/lib/mkt/workers/extrator');
+        const sb = createSupabaseServerClient();
+        const { data: job } = await sb.from('mkt_processing_jobs')
+          .update({ status: 'processing', started_at: new Date().toISOString() })
+          .eq('estrategia_id', estrategia.id)
+          .eq('categoria', 'extracao')
+          .eq('status', 'pending')
+          .select()
+          .single();
+        if (job) {
+          processExtraction(job as never, context).catch((e) =>
+            console.error('[mkt/estrategias] inline extraction failed:', e instanceof Error ? e.message : e)
+          );
+        }
+      } catch (workerError) {
+        console.error('[mkt/estrategias] inline worker setup failed:', workerError instanceof Error ? workerError.message : workerError);
       }
     }
 
