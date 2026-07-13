@@ -43,8 +43,11 @@ test-results
 docs
 fbr-portal-docs
 
-# Arquivos de TypeScript compilados (regenerados no build)
+# Arquivos de TypeScript/JavaScript compilados (não necessários ou gerados no build)
 *.tsbuildinfo
+**/src/**/*.js
+**/src/**/*.js.map
+**/src/**/*.d.ts
 
 # Scripts de automação local
 scripts
