@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { SalesDashboard } from './_components/SalesDashboard';
 import {
   getSalesTestCompanyIds,
