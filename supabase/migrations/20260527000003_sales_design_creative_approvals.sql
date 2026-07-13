@@ -105,7 +105,7 @@ BEGIN
   WHERE nsp.nspname = 'public'
     AND rel.relname = 'sales_partner_events'
     AND con.contype = 'c'
-    AND pg_get_constraintdef(con.oid) LIKE '%tipo IN%';
+    AND pg_get_constraintdef(con.oid) LIKE '%tipo%';
 
   IF constraint_name IS NOT NULL THEN
     EXECUTE format('ALTER TABLE public.sales_partner_events DROP CONSTRAINT %I', constraint_name);

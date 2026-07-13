@@ -2,6 +2,8 @@
 -- Date: 2026-05-20
 -- Tables: videoflow_productions, videoflow_concepts, videoflow_agents, videoflow_template_presets
 
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 CREATE TABLE videoflow_productions (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   empresa_id        UUID NOT NULL,

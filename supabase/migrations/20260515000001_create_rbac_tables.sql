@@ -1,6 +1,18 @@
 -- RBAC Tables Migration
 -- Creates: users, user_roles, roles, permissions, role_permissions
 
+-- Companies table
+CREATE TABLE IF NOT EXISTS empresas (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nome TEXT NOT NULL,
+  slug TEXT UNIQUE NOT NULL,
+  logo_url TEXT,
+  plano TEXT DEFAULT 'free',
+  ativo BOOLEAN DEFAULT true,
+  criado_em TIMESTAMPTZ DEFAULT NOW(),
+  atualizado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Users table (extends auth.users)
 CREATE TABLE IF NOT EXISTS portal_users (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -11,18 +23,6 @@ CREATE TABLE IF NOT EXISTS portal_users (
   telefone TEXT,
   ativo BOOLEAN DEFAULT true,
   ultimo_login TIMESTAMPTZ,
-  criado_em TIMESTAMPTZ DEFAULT NOW(),
-  atualizado_em TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Companies table
-CREATE TABLE IF NOT EXISTS empresas (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  nome TEXT NOT NULL,
-  slug TEXT UNIQUE NOT NULL,
-  logo_url TEXT,
-  plano TEXT DEFAULT 'free',
-  ativo BOOLEAN DEFAULT true,
   criado_em TIMESTAMPTZ DEFAULT NOW(),
   atualizado_em TIMESTAMPTZ DEFAULT NOW()
 );
@@ -152,7 +152,7 @@ ALTER TABLE role_permissions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can read own profile" ON portal_users
   FOR SELECT USING (auth.uid() = id);
 
-CREATE POLICY "Admins can manage users" ON portal_roles
+CREATE POLICY "Admins can manage users" ON portal_users
   FOR ALL USING (
     EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id WHERE ur.user_id = auth.uid() AND r.nome IN ('owner', 'admin'))
   );

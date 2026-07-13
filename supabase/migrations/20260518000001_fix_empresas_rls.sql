@@ -6,6 +6,9 @@ DROP POLICY IF EXISTS "Public can read empresas" ON empresas;
 DROP POLICY IF EXISTS "Public can insert empresas" ON empresas;
 DROP POLICY IF EXISTS "Public can update empresas" ON empresas;
 DROP POLICY IF EXISTS "Public can delete empresas" ON empresas;
+DROP POLICY IF EXISTS "Authenticated can insert empresas" ON empresas;
+DROP POLICY IF EXISTS "Authenticated can update empresas" ON empresas;
+DROP POLICY IF EXISTS "Authenticated can delete empresas" ON empresas;
 
 -- Allow anyone to read empresas (for demo)
 CREATE POLICY "Public can read empresas" ON empresas
